@@ -1122,6 +1122,110 @@ fn ai_input_and_mode_types_serialize_as_expected() {
 }
 
 #[test]
+fn case_demo_shows_progress_after_adding_install_and_tests() {
+    let partial: Project = serde_json::from_str(include_str!(
+        "../../../assets/examples/partial-no-install-tests.json"
+    ))
+    .expect("partial-no-install-tests.json");
+    let report = block_on(analyze(&partial, AnalysisOptions::deterministic(), None))
+        .expect("отчёт для неполного комплекта");
+    assert_eq!(report.counts.present, 7);
+    assert_eq!(report.counts.missing, 2);
+    assert_eq!(report.counts.unclear, 0);
+    assert!((report.readiness_percent - 700.0 / 9.0).abs() < 1e-12);
+    assert_eq!(
+        result_by_id(&report.results, "install_run").status,
+        MaterialStatus::Missing
+    );
+    assert_eq!(
+        result_by_id(&report.results, "testing").status,
+        MaterialStatus::Missing
+    );
+    assert!(report
+        .recommendations
+        .iter()
+        .any(|item| item.item_id == "install_run"));
+    assert!(report
+        .recommendations
+        .iter()
+        .any(|item| item.item_id == "testing"));
+
+    // Добавили инструкцию запуска — пункт install_run становится present,
+    // готовность растёт, рекомендация по нему исчезает.
+    let with_install: Project = serde_json::from_str(include_str!(
+        "../../../assets/examples/partial-with-install.json"
+    ))
+    .expect("partial-with-install.json");
+    let report_install = block_on(analyze(
+        &with_install,
+        AnalysisOptions::deterministic(),
+        None,
+    ))
+    .expect("отчёт после добавления инструкции");
+    assert_eq!(report_install.counts.present, 8);
+    assert_eq!(report_install.counts.missing, 1);
+    assert_eq!(
+        result_by_id(&report_install.results, "install_run").status,
+        MaterialStatus::Present
+    );
+    assert_eq!(
+        result_by_id(&report_install.results, "testing").status,
+        MaterialStatus::Missing
+    );
+    assert!((report_install.readiness_percent - 800.0 / 9.0).abs() < 1e-12);
+    assert!(report_install.readiness_percent > report.readiness_percent);
+    assert!(!report_install
+        .recommendations
+        .iter()
+        .any(|item| item.item_id == "install_run"));
+    assert!(report_install
+        .recommendations
+        .iter()
+        .any(|item| item.item_id == "testing"));
+
+    // Добавили результаты тестирования — 9 из 9, комплект готов.
+    let with_both: Project = serde_json::from_str(include_str!(
+        "../../../assets/examples/partial-with-install-and-tests.json"
+    ))
+    .expect("partial-with-install-and-tests.json");
+    let report_full = block_on(analyze(&with_both, AnalysisOptions::deterministic(), None))
+        .expect("отчёт после добавления тестов");
+    assert_eq!(report_full.counts.present, 9);
+    assert_eq!(report_full.counts.missing, 0);
+    assert_eq!(report_full.readiness_percent, 100.0);
+    assert_eq!(report_full.verdict.title, "Комплект готов к передаче");
+
+    // Папка для Desktop-демо содержит те же материалы, что и partial JSON.
+    let folder_project = Project {
+        name: "Atlas CRM API".to_string(),
+        description: String::new(),
+        materials: vec![
+            ProjectMaterial::new(
+                "README.md",
+                include_str!("../../../assets/demo-project/README.md"),
+            ),
+            ProjectMaterial::new(
+                "KNOWN_ISSUES.md",
+                include_str!("../../../assets/demo-project/KNOWN_ISSUES.md"),
+            ),
+            ProjectMaterial::new(
+                "ROADMAP.md",
+                include_str!("../../../assets/demo-project/ROADMAP.md"),
+            ),
+        ],
+    };
+    let folder_report = block_on(analyze(
+        &folder_project,
+        AnalysisOptions::deterministic(),
+        None,
+    ))
+    .expect("отчёт для папки demo-project");
+    assert_eq!(folder_report.counts.present, 7);
+    assert_eq!(folder_report.counts.missing, 2);
+    assert_eq!(folder_report.readiness_percent, report.readiness_percent);
+}
+
+#[test]
 fn example_kind_parse_and_labels() {
     assert_eq!(ExampleKind::parse("full"), Some(ExampleKind::Full));
     assert_eq!(

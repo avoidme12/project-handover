@@ -117,7 +117,10 @@ project-handover/
 │   ├── desktop/                   # handover-desktop: egui/eframe UI (дизайн + «Инструкция»)
 │   └── platform/                  # handover-platform: пути ОС, settings.json, credentials.json
 ├── assets/
-│   ├── examples/                  # full.json, incomplete.json, unclear.json
+│   ├── examples/                  # full/incomplete/unclear + partial-* (кейс 02)
+│   ├── demo-project/              # Desktop-демо: проект без инструкции и тестов
+│   ├── demo-add/                  # INSTALL.md и TESTING.md для добавления в демо
+│   ├── demo-vague/                # README с неоднозначным содержимым (PixelBoard)
 │   ├── fonts/                     # DejaVuSans.ttf (fallback для символов дизайна)
 │   └── icon.svg                   # иконка для ярлыка приложения
 ├── docs/screenshots/              # реальные скриншоты Desktop
@@ -381,11 +384,45 @@ Readiness = Σ весов пунктов present / Σ весов всех пун
 | Пример | Команда | Результат (детерминированный режим) |
 |---|---|---|
 | Полный комплект | `handover analyze --input assets/examples/full.json --mode deterministic` | 9/9 present, **100%**, «Комплект готов к передаче» |
-| Неполный комплект | `handover analyze --input assets/examples/incomplete.json --mode deterministic` | 1 present, 8 missing, **11.111…%**, «Требуется существенная доработка» |
-| Неоднозначный комплект | `handover analyze --input assets/examples/unclear.json --mode deterministic` | 9 unclear, **0%**, «Нужны уточнения» |
+| Неполный: без инструкции и тестов (кейс 02) | `handover analyze --input assets/examples/partial-no-install-tests.json --mode deterministic` | 7 present, 2 missing (`install_run`, `testing`), **77.78%**, «Нужна доработка» |
+| + добавили инструкцию запуска | `handover analyze --input assets/examples/partial-with-install.json --mode deterministic` | 8 present, 1 missing (`testing`), **88.89%** |
+| + добавили инструкцию и тесты | `handover analyze --input assets/examples/partial-with-install-and-tests.json --mode deterministic` | 9 present, **100%**, «Комплект готов к передаче» |
+| Неоднозначный комплект (непонятное содержимое) | `handover analyze --input assets/examples/unclear.json --mode deterministic` | 9 unclear, **0%**, «Нужны уточнения» |
+| Минимальный неполный комплект | `handover analyze --input assets/examples/incomplete.json --mode deterministic` | 1 present, 8 missing, **11.111…%**, «Требуется существенная доработка» |
 
-Файлы в `assets/examples/` синхронизированы с `handover example` и
-`handover_core::demo` (проверяется тестами).
+Файлы `full.json`, `incomplete.json`, `unclear.json` синхронизированы с
+`handover example` и `handover_core::demo` (проверяется тестами). Комплекты
+`partial-*.json` — демонстрация кейса 02 «без инструкции и тестов» и
+изменения отчёта после добавления недостающих материалов (проверяется
+тестом `case_demo_shows_progress_after_adding_install_and_tests`).
+
+### Сценарий показа жюри (кейс 02) — Desktop, 2–3 минуты
+
+1. **Полный комплект:** «Новый анализ» → название `Atlas CRM API` → в поле
+   «Папка проекта» вставьте `assets/demo-project` и нажмите «Загрузить
+   документы из папки» — загрузятся `README.md`, `KNOWN_ISSUES.md`,
+   `ROADMAP.md` (без инструкции запуска и тестов) → «Запустить анализ».
+   Отчёт: **77.78%**, 7 present, 2 missing (критические: «Инструкция установки
+   и запуска» и «Результаты тестирования»). Раскройте карточку — видны
+   причина, обнаруженная проблема, последствия, рекомендация и подтверждение.
+2. **Добавляем инструкцию:** «Новый анализ» → «Выбрать файлы» →
+   `assets/demo-add/INSTALL.md` (или вставьте путь к файлу в диалоге) →
+   «Запустить анализ». Отчёт: **88.89%**, `install_run` стал `present`,
+   остался missing только `testing`; рекомендация по инструкции исчезла.
+3. **Добавляем тесты:** «Выбрать файлы» → `assets/demo-add/TESTING.md` →
+   «Запустить анализ». Отчёт: **100%**, 9/9 present, «Комплект готов к
+   передаче».
+4. **Непонятное содержимое:** удалите документы и загрузите папку
+   `assets/demo-vague` (README проекта PixelBoard с общими фразами) →
+   «Запустить анализ». Отчёт: **0%**, 9 `unclear`, «Нужны уточнения» — ни один
+   пункт не `present`, но и не `missing`: сведения упомянуты без конкретики.
+5. **AI-режим (опционально):** в «Настройках» вставьте свой ключ DeepSeek →
+   «Сохранить ключ» → повторите шаг 1–4; в шапке отчёта появится `DeepSeek AI`.
+   Без ключа тот же сценарий полностью работает офлайн в детерминированном
+   режиме.
+
+Тот же сценарий из терминала — командами из таблицы выше (удобно для
+быстрой проверки без GUI).
 
 ## Тесты, форматирование и статический анализ
 
@@ -395,7 +432,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-- 83 автоматических теста: Core (31), AI (25), CLI (15), Desktop (4),
+- 84 автоматических теста: Core (32), AI (25), CLI (15), Desktop (4),
   Platform (8).
 - Реальные запросы к DeepSeek в тестах **не выполняются**: используется
   локальный mock HTTP-сервер, а также проверяются резервный режим, ошибки,
@@ -436,7 +473,7 @@ cargo build --release -p handover-cli -p handover-desktop
 
 Статус проверки:
 
-- **Linux (Kali, rustc 1.100.1):** сборка, 83 теста, fmt, clippy, запуск
+- **Linux (Kali, rustc 1.100.1):** сборка, 84 теста, fmt, clippy, запуск
   Desktop под Xvfb и ручной сценарий — проверены локально. `./install.sh`
   проверен полностью (release-сборка, установка в `~/.local/bin`, ярлык в
   меню, `handover --version`). Ввод, сохранение и удаление API-ключа в
