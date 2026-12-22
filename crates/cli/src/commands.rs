@@ -8,10 +8,11 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use handover_ai::ProviderKind;
 use handover_core::{
-    analyze, checklist, demo_project, format_percent, limits, AiError, AnalysisOptions,
-    AnalysisReport, ExampleKind, ModePreference, Project,
+    analyze, checklist, demo_project, format_percent, limits, render_build_check_text, AiError,
+    AnalysisOptions, AnalysisReport, BuildCheckOptions, ExampleKind, ModePreference, Project,
 };
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Handover AI — объяснимая проверка готовности проекта к передаче.
 #[derive(Parser, Debug)]
@@ -40,6 +41,8 @@ pub enum Command {
     Example(ExampleArgs),
     /// Объяснить алгоритм статического анализа и формулу оценки
     Explain,
+    /// Проверить синтаксис, сборку и компиляцию проекта в каталоге
+    Verify(VerifyArgs),
 }
 
 #[derive(Args, Debug)]
@@ -63,6 +66,35 @@ pub struct AnalyzeArgs {
     /// Модель AI-провайдера (переопределяет модель из настроек/по умолчанию)
     #[arg(long, value_name = "MODEL")]
     pub model: Option<String>,
+    /// Каталог проекта: дополнительно проверить синтаксис, сборку и компиляцию
+    #[arg(long, value_name = "DIR")]
+    pub project_dir: Option<PathBuf>,
+    /// Тайм-аут проверки сборки в секундах (по умолчанию 180)
+    #[arg(long, value_name = "SECS", default_value_t = handover_core::build_check::DEFAULT_TIMEOUT_SECS)]
+    pub build_timeout: u64,
+}
+
+#[derive(Args, Debug)]
+pub struct VerifyArgs {
+    /// Каталог проекта для проверки
+    #[arg(value_name = "DIR")]
+    pub path: PathBuf,
+    /// Формат вывода: text или json
+    #[arg(long, value_enum, default_value = "text")]
+    pub format: VerifyFormat,
+    /// Файл для сохранения результата (по умолчанию — stdout)
+    #[arg(long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+    /// Тайм-аут одной команды в секундах
+    #[arg(long, value_name = "SECS", default_value_t = handover_core::build_check::DEFAULT_TIMEOUT_SECS)]
+    pub timeout: u64,
+}
+
+/// Формат вывода команды `handover verify`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum VerifyFormat {
+    Text,
+    Json,
 }
 
 #[derive(Args, Debug)]
@@ -157,6 +189,7 @@ pub async fn run(cli: Cli) -> Result<()> {
             print!("{}", handover_core::explainer());
             Ok(())
         }
+        Command::Verify(args) => run_verify(args),
     }
 }
 
@@ -166,7 +199,22 @@ async fn run_analyze(args: AnalyzeArgs) -> Result<()> {
     let preference = resolve_preference(args.mode)?;
     let provider = args.provider.map(ProviderKind::from);
 
-    let report = execute_analysis(&project, preference, provider, args.model.as_deref()).await?;
+    let mut report =
+        execute_analysis(&project, preference, provider, args.model.as_deref()).await?;
+    if let Some(dir) = &args.project_dir {
+        if !dir.is_dir() {
+            bail!("Каталог проекта не найден: {}", dir.display());
+        }
+        let options = BuildCheckOptions {
+            timeout: Duration::from_secs(args.build_timeout.max(1)),
+            ..BuildCheckOptions::default()
+        };
+        let check = handover_core::run_build_check_with(dir, &options);
+        if check.is_failed() {
+            eprintln!("Проверка сборки: ошибка — {}", check.summary);
+        }
+        report.build_check = Some(check);
+    }
     let rendered = render_report(&report, format)?;
 
     let to_stdout = args
@@ -190,6 +238,53 @@ async fn run_analyze(args: AnalyzeArgs) -> Result<()> {
             report.counts.present,
             report.counts.missing,
             report.counts.unclear
+        );
+        if let Some(build_check) = &report.build_check {
+            println!(
+                "Проверка сборки: {} — {}",
+                build_check.status.label(),
+                build_check.summary
+            );
+        }
+    }
+    Ok(())
+}
+
+fn run_verify(args: VerifyArgs) -> Result<()> {
+    if !args.path.is_dir() {
+        bail!("Каталог проекта не найден: {}", args.path.display());
+    }
+    let options = BuildCheckOptions {
+        timeout: Duration::from_secs(args.timeout.max(1)),
+        ..BuildCheckOptions::default()
+    };
+    let report = handover_core::run_build_check_with(&args.path, &options);
+    let rendered = match args.format {
+        VerifyFormat::Text => render_build_check_text(&report),
+        VerifyFormat::Json => {
+            let mut json = serde_json::to_string_pretty(&report)
+                .context("не удалось сериализовать результат проверки")?;
+            json.push('\n');
+            json
+        }
+    };
+    match args.output.as_deref() {
+        Some(path) if path != Path::new("-") => {
+            write_output_file(path, &rendered)?;
+            println!("Результат проверки сохранён: {}", path.display());
+            println!("Статус: {} · {}", report.status.label(), report.summary);
+        }
+        _ => {
+            print!("{rendered}");
+            if !rendered.ends_with('\n') {
+                println!();
+            }
+        }
+    }
+    if report.is_failed() {
+        bail!(
+            "Проверка синтаксиса, сборки и компиляции не пройдена: {}",
+            report.summary
         );
     }
     Ok(())

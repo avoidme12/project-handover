@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "project_name": "nextjs-nebula-board",
-  "generated_at": "2026-12-22T03:43:48Z",
+  "generated_at": "2026-12-22T04:44:49Z",
   "mode": "deterministic",
   "mode_details": {
     "fallback_used": false
@@ -300,5 +300,47 @@
       ]
     }
   ],
-  "disclaimer": "Оценка отражает комплектность переданных материалов и не гарантирует качество проекта."
+  "disclaimer": "Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.",
+  "build_check": {
+    "status": "incomplete",
+    "project_kind": "Next.js (Node.js)",
+    "summary": "Проверено частично: пройдено 2, пропущено 2 из 4. Компиляция TypeScript (tsc --noEmit) — TypeScript-компилятор не установлен (нет node_modules/.bin/tsc) — TS/TSX-файлы не проверялись.",
+    "duration_ms": 165,
+    "directory": "nextjs-nebula-board",
+    "checks": [
+      {
+        "kind": "syntax",
+        "name": "Синтаксис JSON",
+        "status": "passed",
+        "command": "встроенный парсер JSON",
+        "duration_ms": 0,
+        "note": "Проверено JSON-файлов: 3; ошибок: 0."
+      },
+      {
+        "kind": "syntax",
+        "name": "Синтаксис JavaScript / Node.js",
+        "status": "passed",
+        "command": "node --check <1 файлов>",
+        "exit_code": 0,
+        "duration_ms": 160,
+        "note": "Проверено JS-файлов: 1; ошибок: 0."
+      },
+      {
+        "kind": "compile",
+        "name": "Компиляция TypeScript (tsc --noEmit)",
+        "status": "skipped",
+        "command": "tsc --noEmit",
+        "duration_ms": 0,
+        "note": "TypeScript-компилятор не установлен (нет node_modules/.bin/tsc) — TS/TSX-файлы не проверялись."
+      },
+      {
+        "kind": "build",
+        "name": "Сборка Node.js (npm run build)",
+        "status": "skipped",
+        "command": "npm run build",
+        "duration_ms": 0,
+        "note": "Зависимости не установлены (нет node_modules) — сборка не запускалась."
+      }
+    ]
+  }
 }

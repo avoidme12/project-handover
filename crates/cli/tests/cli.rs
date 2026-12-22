@@ -867,3 +867,103 @@ fn stored_api_key_is_used_by_cli_without_environment_variable() {
 fn mode_preference_default_is_auto() {
     assert_eq!(ModePreference::default(), ModePreference::Auto);
 }
+
+#[test]
+fn verify_command_reports_syntax_errors_and_exit_code() {
+    let broken = temp_dir("verify-broken");
+    std::fs::write(broken.join("bad.json"), "{\"broken\": }").expect("записать JSON");
+    let output = run(&["verify", &broken.to_string_lossy(), "--format", "json"]);
+    assert!(
+        !output.status.success(),
+        "verify должен вернуть ненулевой код при ошибке: {:?}\nstdout:\n{}\nstderr:\n{}",
+        output.status.code(),
+        stdout(&output),
+        stderr(&output)
+    );
+    let report: handover_core::build_check::BuildCheckReport =
+        serde_json::from_str(&stdout(&output)).expect("JSON проверки сборки");
+    assert_eq!(
+        report.status,
+        handover_core::build_check::BuildCheckStatus::Failed
+    );
+    assert!(
+        report.summary.contains("Синтаксис JSON"),
+        "{}",
+        report.summary
+    );
+    let json_check = report
+        .checks
+        .iter()
+        .find(|check| check.name == "Синтаксис JSON")
+        .expect("проверка JSON");
+    assert!(
+        json_check.output.contains("bad.json"),
+        "{}",
+        json_check.output
+    );
+
+    let good = temp_dir("verify-good");
+    std::fs::write(good.join("good.json"), "{\"ok\": true}").expect("записать JSON");
+    let output = run(&["verify", &good.to_string_lossy(), "--format", "json"]);
+    assert_success(&output);
+    let report: handover_core::build_check::BuildCheckReport =
+        serde_json::from_str(&stdout(&output)).expect("JSON проверки сборки");
+    assert_eq!(
+        report.status,
+        handover_core::build_check::BuildCheckStatus::Passed
+    );
+    let _ = std::fs::remove_dir_all(&broken);
+    let _ = std::fs::remove_dir_all(&good);
+}
+
+#[test]
+fn analyze_with_project_dir_attaches_build_check() {
+    let dir = temp_dir("analyze-build");
+    std::fs::write(dir.join("broken.json"), "{\"a\": 1,}").expect("записать JSON");
+    let input = example_path(ExampleKind::Full);
+    let output = run(&[
+        "analyze",
+        "--input",
+        &input.to_string_lossy(),
+        "--mode",
+        "deterministic",
+        "--project-dir",
+        &dir.to_string_lossy(),
+        "--format",
+        "json",
+    ]);
+    assert_success(&output);
+    let report: AnalysisReport = serde_json::from_str(&stdout(&output)).expect("JSON отчёта");
+    let build = report.build_check.expect("секция проверки сборки");
+    assert_eq!(
+        build.status,
+        handover_core::build_check::BuildCheckStatus::Failed
+    );
+    assert!(
+        build.summary.contains("Синтаксис JSON"),
+        "{}",
+        build.summary
+    );
+    assert!(stderr(&output).contains("Проверка сборки: ошибка"));
+
+    let html_path = dir.join("report.html");
+    let output = run(&[
+        "analyze",
+        "--input",
+        &input.to_string_lossy(),
+        "--mode",
+        "deterministic",
+        "--project-dir",
+        &dir.to_string_lossy(),
+        "--output",
+        &html_path.to_string_lossy(),
+    ]);
+    assert_success(&output);
+    assert!(stdout(&output).contains("Проверка сборки: Ошибка"));
+    let html = std::fs::read_to_string(&html_path).expect("report.html");
+    assert!(html.contains("Проверка синтаксиса, сборки и компиляции"));
+    assert!(html.contains("Синтаксис JSON"));
+    assert!(html.contains("broken.json"));
+    assert!(!html.contains("<script"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

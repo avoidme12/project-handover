@@ -2,6 +2,7 @@ use crate::theme::*;
 use eframe::egui::{
     self, vec2, Button, Color32, Frame, Margin, RichText, Rounding, Sense, Shape, Stroke, Ui,
 };
+use handover_core::build_check::{BuildCheckReport, BuildCheckStatus};
 use handover_core::models::{AnalysisResult, Priority};
 
 /// Моноширинная ASCII-графика без переноса строк.
@@ -217,6 +218,84 @@ pub fn issue_card(ui: &mut Ui, issue: &AnalysisResult, open: bool, markdown: boo
         clicked
     })
 }
+
+/// Карточка результата проверки синтаксиса, сборки и компиляции.
+pub fn build_check_card(ui: &mut Ui, report: &BuildCheckReport) {
+    card(ui, PANEL, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Проверка синтаксиса, сборки и компиляции").strong());
+            badge(
+                ui,
+                report.status.label(),
+                report.status == BuildCheckStatus::Failed,
+            );
+        });
+        ui.label(
+            RichText::new(format!(
+                "Тип проекта: {} · {} мс",
+                report.project_kind, report.duration_ms
+            ))
+            .color(MUTED)
+            .size(12.0),
+        );
+        if report.status == BuildCheckStatus::Failed {
+            ui.label(RichText::new(&report.summary).strong());
+        } else {
+            ui.label(&report.summary);
+        }
+        for (index, check) in report.checks.iter().enumerate() {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                badge(
+                    ui,
+                    check.status.label(),
+                    check.status == BuildCheckStatus::Failed,
+                );
+                ui.label(RichText::new(&check.name).strong());
+                ui.label(
+                    RichText::new(format!("{} · {} мс", check.kind.label(), check.duration_ms))
+                        .color(MUTED)
+                        .size(11.5),
+                );
+            });
+            ui.label(
+                RichText::new(format!("Команда: {}", check.command))
+                    .color(MUTED)
+                    .size(12.0),
+            );
+            if let Some(note) = &check.note {
+                ui.label(RichText::new(note).color(MUTED).size(12.0));
+            }
+            if check.status == BuildCheckStatus::Failed && !check.output.trim().is_empty() {
+                Frame::none()
+                    .fill(SURFACE)
+                    .stroke(Stroke::new(1.0_f32, BORDER))
+                    .rounding(Rounding::same(RADIUS))
+                    .inner_margin(Margin::same(10.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        egui::ScrollArea::vertical()
+                            .id_source(("build_check_output", index))
+                            .max_height(180.0)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&check.output)
+                                            .monospace()
+                                            .size(11.5)
+                                            .color(TEXT),
+                                    )
+                                    .wrap(true),
+                                );
+                            });
+                    });
+            }
+        }
+    });
+}
+
 /// Пустое состояние и ошибка: заголовок, пояснение, действие.
 pub fn state(ui: &mut Ui, title: &str, text: &str, action: &str) -> bool {
     card(ui, PANEL, |ui| {

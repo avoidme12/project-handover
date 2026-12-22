@@ -19,7 +19,7 @@ const char* ProcessPanel::subtitle() const {
 }
 
 void ProcessPanel::draw(AppState& state) {
-    const Palette& palette = ui::dark_palette();
+    const ui::Palette& palette = ui::dark_palette();
     std::vector<ProcessInfo> processes = state.last_snapshot.processes;
 
     ImGui::TextColored(palette.accent, "%s", title());

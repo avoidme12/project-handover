@@ -86,6 +86,8 @@ pub struct App {
     pub screen: Screen,
     pub project: String,
     pub folder: String,
+    /// Фактическая папка, из которой загружены документы (для проверки сборки).
+    pub project_dir: Option<String>,
     pub manual: String,
     pub docs: Vec<Doc>,
     pub preview: Option<usize>,
@@ -101,6 +103,8 @@ pub struct App {
     pub export_format: ExportFormat,
     /// Рендерить Markdown в полях отчёта (включено по умолчанию).
     pub report_markdown: bool,
+    /// Проверять синтаксис, сборку и компиляцию в папке проекта.
+    pub build_check: bool,
     pub selected_provider: ProviderKind,
     pub ai_model_input: String,
     pub key_present: bool,
@@ -137,6 +141,7 @@ impl App {
             screen: Screen::New,
             project: String::new(),
             folder: String::new(),
+            project_dir: None,
             manual: String::new(),
             docs: Vec::new(),
             preview: None,
@@ -151,6 +156,7 @@ impl App {
             settings_notice,
             export_format: ExportFormat::Html,
             report_markdown: true,
+            build_check: true,
             selected_provider,
             ai_model_input,
             key_present: key_source.is_some(),
@@ -349,6 +355,7 @@ impl App {
                 text: material.content,
             })
             .collect();
+        self.project_dir = None;
         self.error = None;
         self.notice.clear();
         self.preview = None;
@@ -441,10 +448,21 @@ impl App {
         self.refresh_key_status();
         let provider = self.selected_provider;
         let model = self.selected_model();
-        let mode_label = self.describe_mode(preference, provider, &model);
+        let project_dir = if self.build_check {
+            self.project_dir
+                .as_ref()
+                .map(std::path::PathBuf::from)
+                .filter(|path| path.is_dir())
+        } else {
+            None
+        };
+        let mut mode_label = self.describe_mode(preference, provider, &model);
+        if project_dir.is_some() {
+            mode_label.push_str(" · проверка синтаксиса и сборки");
+        }
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let result = run_analysis(project, preference, provider, model);
+            let result = run_analysis(project, preference, provider, model, project_dir);
             let _ = sender.send(result);
         });
         self.running = Some(AnalysisTask {
@@ -493,6 +511,7 @@ fn run_analysis(
     preference: ModePreference,
     provider: ProviderKind,
     model: String,
+    project_dir: Option<std::path::PathBuf>,
 ) -> Result<AnalysisReport, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -500,7 +519,7 @@ fn run_analysis(
         .map_err(|error| format!("Не удалось запустить асинхронную среду: {error}"))?;
 
     runtime.block_on(async move {
-        let result = match preference {
+        let mut report = match preference {
             ModePreference::Deterministic => {
                 analyze(&project, AnalysisOptions::deterministic(), None).await
             }
@@ -521,8 +540,13 @@ fn run_analysis(
                 }
                 Err(_) => analyze(&project, AnalysisOptions::with_ai(), None).await,
             },
-        };
-        result.map_err(|error| error.to_string())
+        }
+        .map_err(|error| error.to_string())?;
+        if let Some(dir) = project_dir {
+            let check = handover_core::run_build_check(&dir);
+            report.build_check = Some(check);
+        }
+        Ok(report)
     })
 }
 

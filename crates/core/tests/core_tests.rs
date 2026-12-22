@@ -1302,6 +1302,50 @@ fn html_report_renders_markdown_in_fields_and_evidence() {
 }
 
 #[test]
+fn report_renders_build_check_failure_in_all_formats() {
+    let project = demo_project(ExampleKind::Full);
+    let mut report =
+        block_on(analyze(&project, AnalysisOptions::deterministic(), None)).expect("отчёт");
+    let temp_dir = std::env::temp_dir().join(format!(
+        "handover-core-build-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&temp_dir).expect("temp");
+    std::fs::write(temp_dir.join("bad.json"), "{\"x\": }").expect("json");
+    report.build_check = Some(handover_core::run_build_check(&temp_dir));
+    assert!(report
+        .build_check
+        .as_ref()
+        .is_some_and(|check| check.is_failed()));
+
+    let json = render_json(&report).expect("json");
+    assert!(json.contains("\"build_check\""), "{json}");
+    assert!(json.contains("\"status\": \"failed\""), "{json}");
+
+    let markdown = render_markdown(&report);
+    assert!(markdown.contains("## Проверка синтаксиса, сборки и компиляции"));
+    assert!(markdown.contains("**Статус:** Ошибка"));
+    assert!(markdown.contains("Синтаксис JSON"));
+    assert!(markdown.contains("bad.json"));
+
+    let text = render_text(&report);
+    assert!(text.contains("ПРОВЕРКА СИНТАКСИСА, СБОРКИ И КОМПИЛЯЦИИ:"));
+    assert!(text.contains("[Ошибка] Синтаксис JSON"));
+
+    let html = render_html(&report);
+    assert!(html.contains("Проверка синтаксиса, сборки и компиляции"));
+    assert!(html.contains("build-check failed"));
+    assert!(html.contains("Синтаксис JSON"));
+    assert!(html.contains("bad.json"));
+    assert!(!html.contains("<script"));
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
 fn explainer_describes_static_analysis_stages() {
     let text = explainer();
     for needle in [

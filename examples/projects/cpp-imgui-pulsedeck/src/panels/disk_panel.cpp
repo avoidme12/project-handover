@@ -19,7 +19,7 @@ const char* DiskPanel::subtitle() const {
 
 void DiskPanel::draw(AppState& state) {
     const DiskSnapshot& disk = state.last_snapshot.disk;
-    const Palette& palette = ui::dark_palette();
+    const ui::Palette& palette = ui::dark_palette();
 
     ImGui::TextColored(palette.accent, "%s", title());
     ImGui::SameLine();

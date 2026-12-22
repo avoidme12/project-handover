@@ -114,9 +114,20 @@ handover analyze --input assets/examples/unclear.json --mode deterministic
   **Markdown-парсером** (заголовки, списки, цитаты, код, таблицы, ссылки);
   в Desktop рендеринг включён по умолчанию и переключается чекбоксом
   «Markdown».
-- **CLI-first:** `handover analyze | checklist | example | explain`, скрипты
-  `scripts/analyze-repo.py` (анализ документации любого репозитория) и
-  `scripts/demo.sh` (сценарий кейса 02).
+- **Проверка синтаксиса, сборки и компиляции:** `handover verify <DIR>` и
+  `handover analyze ... --project-dir <DIR>` запускают разрешённые команды
+  проверки в выбранной папке с тайм-аутом и ограничением вывода: JSON
+  (встроенный парсер), JavaScript (`node --check`), Python (`compile`), shell
+  (`bash -n`), Rust (`cargo build --workspace --all-targets`), Next.js/Node.js
+  (`tsc --noEmit`, `npm run build` при наличии `node_modules`), CMake/C++
+  (конфигурация во временном каталоге и `cmake --build`), Go (`go build ./...`).
+  При ошибке в отчёте появляется отдельный блок «Проверка синтаксиса, сборки и
+  компиляции» с командой, кодом выхода и фрагментом ошибки; `handover verify`
+  возвращает код выхода 1. В Desktop проверка включается чекбоксом (включён по
+  умолчанию для документов, загруженных из папки).
+- **CLI-first:** `handover analyze | verify | checklist | example | explain`,
+  скрипты `scripts/analyze-repo.py` (анализ документации и кода любого
+  репозитория, `--build-check`) и `scripts/demo.sh` (сценарий кейса 02).
 - **Desktop:** анализ в фоновом потоке (UI не блокируется), выбор файлов и
   папок, drag-and-drop, ручной ввод, **просмотр материалов с рендерингом
   Markdown** (заголовки, абзацы, списки и чек-листы, цитаты, блоки кода,
@@ -331,6 +342,14 @@ handover analyze --input assets/examples/full.json --mode ai --format markdown
 handover analyze --input assets/examples/full.json --mode ai --provider openai --model gpt-4o-mini
 handover analyze --input assets/examples/full.json --mode deterministic --provider anthropic
 
+# Проверка синтаксиса, сборки и компиляции (код выхода 1 при ошибке)
+handover verify examples/projects/nextjs-nebula-board
+handover verify examples/projects/cpp-imgui-pulsedeck --timeout 180 --format json
+
+# Анализ с проверкой сборки: блок проверки попадает в отчёт
+handover analyze --input assets/examples/full.json \
+    --mode deterministic --project-dir examples/projects/nextjs-nebula-board
+
 # Чек-лист (text, markdown, json, html)
 handover checklist
 handover checklist --format markdown
@@ -356,6 +375,12 @@ handover example --type unclear
 | `--mode auto\|deterministic\|ai` | режим анализа; по умолчанию — из пользовательских настроек, иначе `auto` |
 | `--provider deepseek\|openai\|anthropic\|gemini\|openrouter\|groq\|mistral\|xai` | AI-провайдер (по умолчанию — из настроек/окружения или первый с ключом) |
 | `--model MODEL` | модель провайдера (переопределяет модель из настроек/по умолчанию) |
+| `--project-dir DIR` | каталог проекта: дополнительно проверить синтаксис, сборку и компиляцию и добавить блок в отчёт |
+| `--build-timeout SECS` | тайм-аут одной команды проверки сборки (по умолчанию 180 с) |
+
+Команда `handover verify DIR [--format text|json] [--output FILE] [--timeout SECS]`
+выполняет только проверку синтаксиса, сборки и компиляции; при ошибке печатает
+результат и завершается с кодом 1 (удобно для CI).
 
 Поведение режимов:
 
@@ -373,6 +398,10 @@ handover example --type unclear
 python3 scripts/analyze-repo.py /path/to/repo --mode deterministic
 python3 scripts/analyze-repo.py . --output report.html
 python3 scripts/analyze-repo.py /path/to/repo --provider openai --mode ai
+
+# Добавить проверку синтаксиса, сборки и компиляции
+python3 scripts/analyze-repo.py examples/projects/nextjs-nebula-board --build-check --mode deterministic
+python3 scripts/analyze-repo.py examples/projects/cpp-imgui-pulsedeck --build-check --mode deterministic
 
 # Самоанализ документации Handover AI (без демо-фикстур и примеров)
 python3 scripts/analyze-repo.py . --exclude assets --exclude examples --mode deterministic
@@ -437,6 +466,11 @@ cargo build --release -p handover-desktop
 3. **Отчёт:** круг готовности, вердикт, режим, статистика, фильтры по статусу
    и приоритету, раскрывающиеся карточки с причиной, проблемой, последствиями,
    рекомендацией; при резервном режиме — причина и замечания к ответу AI.
+   Чекбокс «Проверить синтаксис, сборку и компиляцию» (включён по умолчанию)
+   после анализа запускает разрешённые команды проверки в папке, из которой
+   загружены документы; результат появляется в отчёте отдельной карточкой с
+   командами, кодами выхода и фрагментами ошибок. Для ручных материалов без
+   папки проверка не выполняется.
    «Повторить анализ» перезапускает проверку. Рядом с кнопкой «Экспорт отчёта»
    выбирается формат (по умолчанию HTML, также Markdown, JSON, TXT): формат
    определяет имя файла и фильтр в диалоге, а если ввести другое
@@ -508,6 +542,11 @@ Readiness = Σ весов пунктов present / Σ весов всех пун
   `nextjs-nebula-board-ai.{json,html}`;
 - `cpp-imgui-pulsedeck-deterministic.{json,md,html}` и
   `cpp-imgui-pulsedeck-ai.{json,html}`.
+
+Детерминированные отчёты демо-проектов дополнительно содержат блок «Проверка
+синтаксиса, сборки и компиляции»: для Next.js — частично (JSON и JS-синтаксис
+пройдены, TypeScript/сборка пропущены без `node_modules`), для C++/ImGui —
+полная конфигурация и сборка CMake пройдены.
 
 AI-ответы вариативны: сохранённые JSON и HTML — результаты разных реальных
 вызовов. Для `nextjs-nebula-board` JSON-прогон дал **33.33%** (3 present,
@@ -589,7 +628,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-- 111 автоматических тестов: Core (47), AI (30), CLI (19), Desktop (5),
+- 119 автоматических тестов: Core (53), AI (30), CLI (21), Desktop (5),
   Platform (10).
 - Тесты **не обращаются** к реальным AI-сервисам: используется локальный mock
   HTTP-сервер (OpenAI-совместимый и Anthropic Messages API), проверяются
@@ -633,7 +672,7 @@ cargo build --release -p handover-cli -p handover-desktop
 
 Статус проверки:
 
-- **Linux (Kali, rustc 1.100.1):** сборка, 111 тестов, fmt, clippy, запуск
+- **Linux (Kali, rustc 1.100.1):** сборка, 119 тестов, fmt, clippy, запуск
   Desktop под Xvfb и ручной сценарий — проверены локально. `./install.sh`
   проверен полностью (release-сборка, установка в `~/.local/bin`, ярлык в
   меню, `handover --version`). Ввод, сохранение и удаление API-ключа в
@@ -652,6 +691,11 @@ cargo build --release -p handover-cli -p handover-desktop
 
 ## Безопасность
 
+- **Проверка сборки — отдельная явная операция:** обычный анализ материалов
+  не исполняет пользовательский код. `handover verify` / `--project-dir` /
+  Desktop-чекбокс запускают только фиксированный список команд сборки и
+  синтаксиса (без shell), с тайм-аутом, ограничением вывода и удалением
+  API-ключей провайдеров из окружения; ошибки попадают в отчёт, а не скрываются.
 - Приложение не поставляет встроенный/общий API-ключ: каждый пользователь
   использует свой ключ выбранного провайдера (BYOK) либо детерминированный
   режим. В репозитории и бинарниках ключа нет; CI-скрипт

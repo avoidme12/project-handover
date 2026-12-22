@@ -18,7 +18,7 @@ const char* NetworkPanel::subtitle() const {
 
 void NetworkPanel::draw(AppState& state) {
     const NetworkSnapshot& network = state.last_snapshot.network;
-    const Palette& palette = ui::dark_palette();
+    const ui::Palette& palette = ui::dark_palette();
     const double divisor = use_bits_per_second_ ? 125.0 : 1024.0;
     const char* unit = use_bits_per_second_ ? "Кбит/с" : "КиБ/с";
 
@@ -38,7 +38,7 @@ void NetworkPanel::draw(AppState& state) {
     ImGui::Columns(1);
 
     ImGui::Spacing();
-    GraphOptions rx_options;
+    ui::GraphOptions rx_options;
     rx_options.height = graph_height_;
     rx_options.auto_scale = true;
     rx_options.show_average = false;
@@ -46,7 +46,7 @@ void NetworkPanel::draw(AppState& state) {
     rx_options.fill_color = IM_COL32(126, 231, 135, 34);
     ui::draw_line_graph("net-rx-history", state.network_rx_history, rx_options);
 
-    GraphOptions tx_options = rx_options;
+    ui::GraphOptions tx_options = rx_options;
     tx_options.line_color = ui::to_u32(palette.warning);
     tx_options.fill_color = IM_COL32(227, 179, 65, 34);
     ui::draw_line_graph("net-tx-history", state.network_tx_history, tx_options);

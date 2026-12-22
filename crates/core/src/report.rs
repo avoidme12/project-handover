@@ -5,6 +5,7 @@
 //! в JSON, Markdown и TXT. CLI и Desktop используют эти функции напрямую,
 //! поэтому результаты и экспорт всегда идентичны.
 
+use crate::build_check::{BuildCheckReport, BuildCheckStatus};
 use crate::markdown::{render_inline_html, render_markdown_html};
 use crate::models::{
     AnalysisMode, AnalysisReport, AnalysisResult, IssueGroup, MaterialStatus, ModeDetails,
@@ -126,6 +127,7 @@ pub fn build_report(
         recommendations,
         issue_groups,
         disclaimer: READINESS_DISCLAIMER.to_string(),
+        build_check: None,
     }
 }
 
@@ -232,6 +234,161 @@ pub fn render_json(report: &AnalysisReport) -> Result<String, serde_json::Error>
     serde_json::to_string_pretty(report)
 }
 
+fn build_status_class(status: BuildCheckStatus) -> &'static str {
+    match status {
+        BuildCheckStatus::Passed => "ok",
+        BuildCheckStatus::Failed => "bad",
+        BuildCheckStatus::Incomplete => "warn",
+        BuildCheckStatus::Skipped => "neutral",
+    }
+}
+
+fn build_check_markdown_section(report: &BuildCheckReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "## Проверка синтаксиса, сборки и компиляции\n");
+    let _ = writeln!(out, "- **Статус:** {}", report.status.label());
+    let _ = writeln!(out, "- **Тип проекта:** {}", report.project_kind);
+    let _ = writeln!(out, "- **Итог:** {}", report.summary);
+    let _ = writeln!(out, "- **Длительность:** {} мс", report.duration_ms);
+    if report.checks.is_empty() {
+        let _ = writeln!(out);
+        return out;
+    }
+    let _ = writeln!(out, "\n### Проверки\n");
+    for check in &report.checks {
+        let _ = writeln!(
+            out,
+            "#### {} — {} ({})\n",
+            check.name,
+            check.status.label(),
+            check.kind.label()
+        );
+        let _ = writeln!(out, "- Команда: `{}`", check.command);
+        if let Some(exit_code) = check.exit_code {
+            let _ = writeln!(out, "- Код выхода: {exit_code}");
+        }
+        let _ = writeln!(out, "- Длительность: {} мс", check.duration_ms);
+        if let Some(note) = &check.note {
+            let _ = writeln!(out, "- Примечание: {note}");
+        }
+        if !check.output.trim().is_empty() {
+            let _ = writeln!(out, "\n```text\n{}\n```\n", check.output);
+        } else {
+            let _ = writeln!(out);
+        }
+    }
+    out
+}
+
+fn build_check_text_section(report: &BuildCheckReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "ПРОВЕРКА СИНТАКСИСА, СБОРКИ И КОМПИЛЯЦИИ:");
+    let _ = writeln!(out, "  Статус: {}", report.status.label());
+    let _ = writeln!(out, "  Тип проекта: {}", report.project_kind);
+    let _ = writeln!(out, "  Итог: {}", report.summary);
+    let _ = writeln!(out, "  Длительность: {} мс", report.duration_ms);
+    for check in &report.checks {
+        let _ = writeln!(
+            out,
+            "  • [{}] {} ({}) — {} мс",
+            check.status.label(),
+            check.name,
+            check.kind.label(),
+            check.duration_ms
+        );
+        let _ = writeln!(out, "    Команда: {}", check.command);
+        if let Some(exit_code) = check.exit_code {
+            let _ = writeln!(out, "    Код выхода: {exit_code}");
+        }
+        if let Some(note) = &check.note {
+            let _ = writeln!(out, "    Примечание: {note}");
+        }
+        if !check.output.trim().is_empty() {
+            for line in check.output.lines().take(40) {
+                let _ = writeln!(out, "    | {line}");
+            }
+            if check.output.lines().count() > 40 {
+                let _ = writeln!(out, "    | … (вывод сокращён)");
+            }
+        }
+    }
+    let _ = writeln!(out);
+    out
+}
+
+/// Текстовое представление результата проверки сборки (для `handover verify`).
+pub fn render_build_check_text(report: &BuildCheckReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "HANDOVER AI — ПРОВЕРКА СИНТАКСИСА, СБОРКИ И КОМПИЛЯЦИИ"
+    );
+    let _ = writeln!(
+        out,
+        "======================================================"
+    );
+    if let Some(directory) = &report.directory {
+        let _ = writeln!(out, "Каталог: {directory}");
+    }
+    let _ = write!(out, "{}", build_check_text_section(report));
+    out
+}
+
+fn build_check_html_section(report: &BuildCheckReport) -> String {
+    let status_class = build_status_class(report.status);
+    let section_class = match report.status {
+        BuildCheckStatus::Failed => " failed",
+        BuildCheckStatus::Incomplete => " incomplete",
+        BuildCheckStatus::Passed | BuildCheckStatus::Skipped => "",
+    };
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "<section class=\"build-check{section_class}\">\n<h2>Проверка синтаксиса, сборки и компиляции</h2>\n<div class=\"build-head\"><span class=\"badge {status_class}\">{}</span><span class=\"muted\">{} · {} мс</span></div>\n<p class=\"build-summary{}\">{}</p>",
+        report.status.label(),
+        escape_html(&report.project_kind),
+        report.duration_ms,
+        if report.status == BuildCheckStatus::Failed { " failed" } else { "" },
+        escape_html(&report.summary)
+    );
+    for check in &report.checks {
+        let open = if check.status == BuildCheckStatus::Failed {
+            " open"
+        } else {
+            ""
+        };
+        let check_class = build_status_class(check.status);
+        let _ = writeln!(
+            out,
+            "<details class=\"build-item\"{open}>\n<summary><span class=\"build-name\">{}</span><span class=\"badge neutral\">{}</span><span class=\"badge {}\">{}</span></summary>\n<div class=\"build-body\">",
+            escape_html(&check.name),
+            escape_html(check.kind.label()),
+            check_class,
+            check.status.label()
+        );
+        let exit_note = check
+            .exit_code
+            .map(|code| format!(" · код выхода: {code}"))
+            .unwrap_or_default();
+        let _ = writeln!(
+            out,
+            "<p class=\"build-meta\">Команда: <code>{}</code>{} · {} мс</p>",
+            escape_html(&check.command),
+            escape_html(&exit_note),
+            check.duration_ms
+        );
+        if let Some(note) = &check.note {
+            let _ = writeln!(out, "<p class=\"build-meta\">{}</p>", escape_html(note));
+        }
+        if !check.output.trim().is_empty() {
+            let _ = writeln!(out, "<pre>{}</pre>", escape_html(&check.output));
+        }
+        out.push_str("</div>\n</details>\n");
+    }
+    out.push_str("</section>\n");
+    out
+}
+
 /// Отрендерить отчёт в Markdown.
 pub fn render_markdown(report: &AnalysisReport) -> String {
     let mut out = String::new();
@@ -305,6 +462,10 @@ pub fn render_markdown(report: &AnalysisReport) -> String {
         report.counts.required_present, report.counts.required_total
     );
     let _ = writeln!(out);
+
+    if let Some(build_check) = &report.build_check {
+        let _ = write!(out, "{}", build_check_markdown_section(build_check));
+    }
 
     if !report.issue_groups.is_empty() {
         let _ = writeln!(out, "## Группы проблем по приоритету\n");
@@ -445,6 +606,10 @@ pub fn render_text(report: &AnalysisReport) -> String {
         report.counts.required_total
     );
     let _ = writeln!(out);
+
+    if let Some(build_check) = &report.build_check {
+        let _ = write!(out, "{}", build_check_text_section(build_check));
+    }
 
     if !report.mode_details.warnings.is_empty() {
         let _ = writeln!(out, "ЗАМЕЧАНИЯ К ОТВЕТУ AI:");
@@ -589,6 +754,23 @@ h2 { font-size: 20px; margin: 28px 0 12px; }
 .verdict .md p { margin: 0 0 6px; }
 .banner .md { font-size: 13px; }
 .banner .md p { margin: 4px 0 0; }
+.build-check { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin: 24px 0 0; }
+.build-check.failed { border-color: rgba(255,123,114,.55); }
+.build-check.incomplete { border-color: rgba(227,179,65,.45); }
+.build-check h2 { margin: 0 0 10px; font-size: 20px; }
+.build-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+.build-summary { margin: 0 0 12px; }
+.build-summary.failed { color: var(--bad); }
+.build-item { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; overflow: hidden; }
+.build-item summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 10px 12px; list-style: none; }
+.build-item summary::-webkit-details-marker { display: none; }
+.build-item summary::before { content: "▸"; color: var(--muted); font-size: 11px; }
+.build-item[open] summary::before { content: "▾"; }
+.build-item .build-name { font-weight: 600; margin-right: auto; }
+.build-item .build-body { padding: 4px 14px 12px 28px; border-top: 1px solid var(--border); }
+.build-item .build-meta { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+.build-item pre { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 8px 0 0; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
+.badge.neutral { color: var(--muted); }
 footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 @media (max-width: 720px) { .hero { flex-direction: column; align-items: flex-start; } .stats { grid-template-columns: repeat(2, 1fr); } .item .body { padding-left: 18px; } }
 @media print { body { background:#fff; color:#111; } .hero, .stat, .item, .recs li { background:#fff; border-color:#ccc; } .ring-inner { background:#fff; } .k, .muted, .meta, .disclaimer, footer { color:#555; } .badge.crit { background:#111; color:#fff; } }
@@ -697,6 +879,10 @@ pub fn render_html(report: &AnalysisReport) -> String {
         );
     }
     out.push_str("</section>\n");
+
+    if let Some(build_check) = &report.build_check {
+        out.push_str(&build_check_html_section(build_check));
+    }
 
     if !report.recommendations.is_empty() {
         out.push_str("<h2>Рекомендации по приоритету</h2>\n<ol class=\"recs\">\n");

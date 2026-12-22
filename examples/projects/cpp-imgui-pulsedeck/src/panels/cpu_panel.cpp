@@ -44,7 +44,7 @@ void CpuPanel::draw(AppState& state) {
     ImGui::Columns(1);
 
     ImGui::Spacing();
-    GraphOptions options;
+    ui::GraphOptions options;
     options.height = 150.0f;
     options.max_scale = 100.0f;
     options.line_color = ui::to_u32(accent);

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "project_name": "cpp-imgui-pulsedeck",
-  "generated_at": "2026-12-22T03:43:10Z",
+  "generated_at": "2026-12-22T04:44:49Z",
   "mode": "deterministic",
   "mode_details": {
     "fallback_used": false
@@ -266,5 +266,39 @@
       ]
     }
   ],
-  "disclaimer": "Оценка отражает комплектность переданных материалов и не гарантирует качество проекта."
+  "disclaimer": "Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.",
+  "build_check": {
+    "status": "passed",
+    "project_kind": "CMake / C++ · Shell",
+    "summary": "Все проверки пройдены (3).",
+    "duration_ms": 63042,
+    "directory": "cpp-imgui-pulsedeck",
+    "checks": [
+      {
+        "kind": "configure",
+        "name": "Конфигурация CMake",
+        "status": "passed",
+        "command": "cmake -S . -B <temp> -DCMAKE_BUILD_TYPE=Release",
+        "exit_code": 0,
+        "duration_ms": 32679
+      },
+      {
+        "kind": "build",
+        "name": "Сборка CMake (cmake --build)",
+        "status": "passed",
+        "command": "cmake --build <temp> --parallel 2",
+        "exit_code": 0,
+        "duration_ms": 30282
+      },
+      {
+        "kind": "syntax",
+        "name": "Синтаксис shell-скриптов",
+        "status": "passed",
+        "command": "bash -n <1 файлов>",
+        "exit_code": 0,
+        "duration_ms": 40,
+        "note": "Проверено shell-файлов: 1; ошибок: 0."
+      }
+    ]
+  }
 }

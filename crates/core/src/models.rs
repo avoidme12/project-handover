@@ -690,6 +690,9 @@ pub struct AnalysisReport {
     pub issue_groups: Vec<IssueGroup>,
     /// Дисклеймер оценки.
     pub disclaimer: String,
+    /// Результат проверки синтаксиса, сборки и компиляции (если запускалась).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_check: Option<crate::build_check::BuildCheckReport>,
 }
 
 impl AnalysisReport {

@@ -18,7 +18,7 @@ const char* MemoryPanel::subtitle() const {
 
 void MemoryPanel::draw(AppState& state) {
     const MemorySnapshot& memory = state.last_snapshot.memory;
-    const Palette& palette = ui::dark_palette();
+    const ui::Palette& palette = ui::dark_palette();
 
     ImGui::TextColored(palette.accent, "%s", title());
     ImGui::SameLine();
@@ -37,7 +37,7 @@ void MemoryPanel::draw(AppState& state) {
     ImGui::Columns(1);
 
     ImGui::Spacing();
-    GraphOptions options;
+    ui::GraphOptions options;
     options.height = 150.0f;
     options.max_scale = 100.0f;
     options.line_color = ui::to_u32(palette.good);

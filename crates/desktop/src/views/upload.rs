@@ -193,6 +193,7 @@ fn load_folder(app: &mut App, folder: &Path) {
                 notes.join("; ")
             )
         };
+        app.project_dir = Some(folder.display().to_string());
         app.error = None;
     }
 }
@@ -449,6 +450,24 @@ pub fn upload(app: &mut App, ui: &mut Ui) {
             Some(open) if open > index => Some(open - 1),
             other => other,
         };
+        if app.docs.is_empty() {
+            app.project_dir = None;
+        }
+    }
+
+    ui.add_space(4.0);
+    ui.checkbox(
+        &mut app.build_check,
+        "Проверить синтаксис, сборку и компиляцию",
+    )
+    .on_hover_text("Запускает разрешённые команды сборки в папке проекта с тайм-аутом 180 с");
+    if app.build_check {
+        let hint = if app.project_dir.is_some() {
+            "После анализа в папке проекта будут запущены разрешённые команды проверки (JSON/JS/Python/shell-синтаксис, cargo build, tsc, npm run build, cmake). Ошибки попадут в отчёт."
+        } else {
+            "Чтобы проверить синтаксис и сборку, загрузите документы из папки проекта (кнопки «Выбрать папку» или «Загрузить документы из папки»)."
+        };
+        ui.label(RichText::new(hint).color(MUTED).size(12.0));
     }
 
     let ready = !app.project.trim().is_empty() && !app.docs.is_empty();

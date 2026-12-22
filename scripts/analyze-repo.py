@@ -11,6 +11,8 @@ STATIC_CODE_AUDIT.md (маршруты, SEO, комментарии, завис�
     python3 scripts/analyze-repo.py .
     python3 scripts/analyze-repo.py examples/projects/nextjs-nebula-board --mode deterministic
     python3 scripts/analyze-repo.py examples/projects/cpp-imgui-pulsedeck --output report.html
+    python3 scripts/analyze-repo.py examples/projects/nextjs-nebula-board --build-check --mode deterministic
+    python3 scripts/analyze-repo.py . --build-check --mode deterministic
     python3 scripts/analyze-repo.py . --no-code-audit --mode deterministic
 
 Все дополнительные аргументы после пути передаются команде `handover analyze`
@@ -620,6 +622,18 @@ def main() -> int:
     parser.add_argument("--max-depth", type=int, default=3, help="глубина обхода подпапок для документов (по умолчанию 3)")
     parser.add_argument("--no-code-audit", action="store_true", help="не анализировать исходный код и не добавлять STATIC_CODE_AUDIT.md")
     parser.add_argument(
+        "--build-check",
+        action="store_true",
+        help="проверить синтаксис, сборку и компиляцию проекта (передаёт --project-dir в handover analyze)",
+    )
+    parser.add_argument(
+        "--build-timeout",
+        type=int,
+        default=180,
+        metavar="SECS",
+        help="тайм-аут проверки сборки в секундах (по умолчанию 180)",
+    )
+    parser.add_argument(
         "--exclude",
         action="append",
         default=[],
@@ -631,11 +645,16 @@ def main() -> int:
     if "--input" in extra:
         sys.stderr.write("Не передавайте --input: скрипт сам формирует входной JSON.\n")
         return 2
+    if args.build_timeout <= 0:
+        sys.stderr.write("--build-timeout должен быть положительным числом секунд.\n")
+        return 2
 
     repo = Path(args.repo).expanduser().resolve()
     if not repo.is_dir():
         sys.stderr.write(f"Каталог не найден: {repo}\n")
         return 2
+    if args.build_check and "--project-dir" not in extra:
+        extra.extend(["--project-dir", str(repo), "--build-timeout", str(args.build_timeout)])
 
     excludes = [item.strip().strip("/") for item in args.exclude if item.strip()]
     handover = find_handover(args.handover, repo)

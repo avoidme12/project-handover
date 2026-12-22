@@ -209,6 +209,10 @@ pub fn report(app: &mut App, ui: &mut Ui) {
     });
     ui.label(RichText::new(&report.disclaimer).color(MUTED).size(12.0));
 
+    if let Some(build_check) = &report.build_check {
+        build_check_card(ui, build_check);
+    }
+
     ui.columns(4, |c| {
         stat_card(&mut c[0], "Присутствует", report.counts.present);
         stat_card(&mut c[1], "Отсутствует", report.counts.missing);

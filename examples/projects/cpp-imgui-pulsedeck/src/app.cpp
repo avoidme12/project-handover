@@ -123,7 +123,7 @@ bool App::initialize(int width, int height, const std::string& title) {
     ImGui_ImplGlfw_InitForOpenGL(state_.window, true);
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
-    apply_dark_theme();
+    ui::apply_dark_theme();
     state_.window_width = width;
     state_.window_height = height;
 
@@ -283,7 +283,7 @@ void App::draw_frame() {
 }
 
 void App::draw_top_bar() {
-    const Palette& palette = ui::dark_palette();
+    const ui::Palette& palette = ui::dark_palette();
     ImGui::TextColored(palette.accent, "PulseDeck");
     ImGui::SameLine();
     ImGui::TextDisabled("системный монитор");
