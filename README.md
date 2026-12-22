@@ -16,6 +16,38 @@ Desktop-приложение на Rust/egui. Оба используют одн�
 |---|---|---|
 | ![Отчёт](docs/screenshots/02-report.png) | ![Отчёт DeepSeek AI](docs/screenshots/04-report-deepseek-ai.png) | ![Настройки](docs/screenshots/03-settings.png) |
 
+## Быстрый старт за 60 секунд (Linux)
+
+```bash
+cd /home/kali/project-handover
+source "$HOME/.cargo/env"        # если команда cargo ещё не найдена
+cargo run -p handover-desktop    # первая сборка ~1 минута, затем откроется окно
+```
+
+1. В окне нажмите **«Открыть TaskFlow API»** — загрузятся два демо-документа
+   (или введите название проекта и добавьте свои файлы/папку).
+2. Нажмите **«Запустить анализ»**. Если в корне есть `.env` с
+   `DEEPSEEK_API_KEY`, используется DeepSeek AI (обычно 5–30 секунд); без
+   ключа — детерминированный режим (мгновенно). Фактический режим всегда
+   указан в шапке отчёта.
+3. В отчёте: фильтры по статусу/приоритету, клик по карточке раскрывает
+   причину, обнаруженную проблему, последствия, рекомендацию и подтверждение.
+   Формат экспорта (Markdown/JSON/TXT) выбирается рядом с кнопкой
+   **«Экспорт отчёта»**.
+4. **«Настройки»** — режим анализа по умолчанию и проверка наличия ключа
+   (сам ключ в интерфейсе не показывается).
+
+Проверка трёх демо-примеров из терминала:
+
+```bash
+./target/debug/handover analyze --input assets/examples/full.json --mode deterministic
+./target/debug/handover analyze --input assets/examples/incomplete.json --mode deterministic
+./target/debug/handover analyze --input assets/examples/unclear.json --mode deterministic
+```
+
+Ожидаемый результат: `full.json` — 100% (9/9 present), `incomplete.json` —
+11.11% (1 present, 8 missing), `unclear.json` — 0% (9 unclear).
+
 ## Возможности
 
 - **Объяснимая проверка** 9 категорий: цель проекта, текущий статус, исходный
