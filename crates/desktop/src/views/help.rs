@@ -106,10 +106,10 @@ pub fn help(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         ui.strong("Установка и запуск");
         ui.label(
-            "• Linux / macOS: ./install.sh — проверит зависимости, соберёт release-версии и установит handover и handover-desktop в ~/.local/bin; на Linux появится ярлык «Handover AI» в меню приложений.",
+            "• Linux / macOS: ./install.sh — проверит зависимости, соберёт release-версии, установит handover и handover-desktop в ~/.local/bin, создаст ярлык «Handover AI» в меню приложений и запустит Desktop, если есть графическое окружение (--no-launch отключает автозапуск).",
         );
         ui.label(
-            "• Windows: powershell -ExecutionPolicy Bypass -File install.ps1 — соберёт бинарники, добавит их в PATH и создаст ярлык в меню «Пуск».",
+            "• Windows: powershell -ExecutionPolicy Bypass -File install.ps1 (или двойной щелчок по install.cmd) — соберёт бинарники, добавит их в PATH, создаст ярлыки «Handover AI» на рабочем столе и в меню «Пуск», проверит CLI и запустит Desktop (-NoLaunch отключает автозапуск).",
         );
         ui.label(
             "• Запуск из исходников: cargo run -p handover-desktop; CLI: cargo run -p handover-cli -- --help.",

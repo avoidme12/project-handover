@@ -36,18 +36,31 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 Скрипт сам проверит/установит Rust и системные зависимости (Linux), соберёт
 release-версии, установит `handover` и `handover-desktop` в `~/.local/bin`
-(Windows — в `%LOCALAPPDATA%\HandoverAI\bin`), добавит ярлык «Handover AI»
-в меню приложений (Linux — `.desktop` + иконка, Windows — меню «Пуск»).
+(Windows — в `%LOCALAPPDATA%\HandoverAI\bin`) и сразу запустит Desktop, если
+есть графическое окружение.
+
+- **Linux/macOS:** создаётся ярлык «Handover AI» в меню приложений (`.desktop`
+  + иконка), Desktop запускается автоматически при наличии `DISPLAY` или
+  `WAYLAND_DISPLAY`; `--no-launch` отключает автозапуск.
+- **Windows:** создаются ярлыки «Handover AI» **на рабочем столе** и в меню
+  «Пуск» (с иконкой `assets/icon.ico`), каталог `bin` добавляется в
+  пользовательский `PATH` с уведомлением Explorer, CLI проверяется запуском
+  `handover --version`, Desktop запускается автоматически (`-NoLaunch`
+  отключает автозапуск). `install.ps1` сохранён в UTF-8 с BOM — это важно для
+  Windows PowerShell 5.1.
+
 После установки:
 
 ```bash
-handover-desktop    # Desktop (или ярлык «Handover AI» в меню приложений)
+handover-desktop    # Desktop (или ярлык «Handover AI» на рабочем столе / в меню)
 handover --help     # CLI
 ```
 
 Опции `install.sh`: `--no-deps` (не устанавливать системные пакеты),
 `--skip-build` (использовать готовые бинарники из `target/release`),
-`--prefix DIR` (каталог установки), `--launch` (запустить Desktop сразу).
+`--prefix DIR` (каталог установки), `--no-launch` / `--launch` (управление
+автозапуском Desktop). Опции `install.ps1`: `-SkipBuild`, `-Prefix`,
+`-NoLaunch`.
 
 ## Быстрый старт за 60 секунд
 
@@ -126,7 +139,7 @@ project-handover/
 │   ├── demo-add/                  # INSTALL.md и TESTING.md для добавления в демо
 │   ├── demo-vague/                # README с неоднозначным содержимым (PixelBoard)
 │   ├── fonts/                     # DejaVuSans.ttf (fallback для символов дизайна)
-│   └── icon.svg                   # иконка для ярлыка приложения
+│   └── icon.svg, icon.ico         # иконки для ярлыков (Linux / Windows)
 ├── docs/screenshots/              # реальные скриншоты Desktop
 ├── scripts/check-secrets.sh       # проверка, что секреты не попали в git (CI)
 ├── tests/README.md                # где лежат тесты
@@ -312,8 +325,8 @@ handover example --type unclear
 ## Запуск Desktop
 
 После `./install.sh` (или `install.ps1` на Windows) достаточно команды
-`handover-desktop` или ярлыка «Handover AI» в меню приложений. Запуск из
-исходников без установки:
+`handover-desktop` или ярлыка «Handover AI» (Linux — меню приложений,
+Windows — рабочий стол и меню «Пуск»). Запуск из исходников без установки:
 
 ```bash
 cargo run -p handover-desktop
@@ -469,7 +482,8 @@ cargo build --release -p handover-cli -p handover-desktop
 
 - `cargo fmt --all -- --check` и `cargo clippy --workspace --all-targets -- -D warnings` (Ubuntu);
 - проверку синтаксиса `install.sh` (`bash -n`) на Unix и `install.ps1`
-  (PowerShell Parser) на Windows;
+  через **Windows PowerShell 5.1** (Parser + проверка наличия UTF-8 BOM) на
+  Windows — именно отсутствие BOM ломало кириллицу в PowerShell 5.1;
 - `cargo build --workspace --all-targets` и `cargo test --workspace` на
   **Ubuntu, Windows и macOS** (с установкой системных зависимостей на Linux);
 - все GitHub Actions закреплены по полному SHA коммита (защита от подмены
@@ -486,9 +500,11 @@ cargo build --release -p handover-cli -p handover-desktop
   правами `600`). Реальный вызов DeepSeek API проверен вручную на всех трёх
   примерах: `mode = "ai"`, `fallback_used = false`, все результаты получены
   от модели, ключ не попал в отчёт и stderr.
-- **Windows:** `install.ps1` и `install.cmd` подготовлены, но локально не
-  запускались; в CI проверяется синтаксис PowerShell-скрипта и сборка/тесты
-  проекта.
+- **Windows:** `install.ps1` (UTF-8 с BOM) и `install.cmd` обновлены:
+  ярлык на рабочем столе и в меню «Пуск», автозапуск Desktop, проверка CLI,
+  уведомление Explorer об изменении PATH. Локально на Windows скрипт не
+  запускался (в этой среде нет Windows); синтаксис проверен через PowerShell
+  Parser, в CI синтаксис и BOM проверяются под Windows PowerShell 5.1.
 - **Windows и macOS:** подготовлены платформенные модули путей, нативные
   диалоги и CI-матрица; локальный запуск на этих ОС не выполнялся, поэтому
   до получения зелёного CI его нельзя считать подтверждённым.

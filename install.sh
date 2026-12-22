@@ -8,7 +8,7 @@
 #   4. на Linux создаёт ярлык «Handover AI» в меню приложений.
 #
 # Использование:
-#   ./install.sh [--no-deps] [--skip-build] [--prefix DIR] [--launch]
+#   ./install.sh [--no-deps] [--skip-build] [--prefix DIR] [--no-launch]
 
 set -euo pipefail
 
@@ -17,7 +17,7 @@ cd "$SCRIPT_DIR"
 
 INSTALL_DEPS=1
 SKIP_BUILD=0
-LAUNCH=0
+LAUNCH_MODE="auto"
 PREFIX="${PREFIX:-$HOME/.local}"
 
 usage() {
@@ -28,7 +28,9 @@ usage() {
   --no-deps      не устанавливать системные зависимости (Linux)
   --skip-build   не собирать проект, использовать готовые бинарники из target/release
   --prefix DIR   каталог установки (по умолчанию ~/.local; бинарники попадут в DIR/bin)
-  --launch       запустить Desktop после установки
+  --no-launch    не запускать Desktop после установки
+  --launch       запустить Desktop после установки (по умолчанию запускается,
+                 если обнаружено графическое окружение)
   -h, --help     показать эту справку
 EOF
 }
@@ -37,7 +39,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --no-deps) INSTALL_DEPS=0 ;;
     --skip-build) SKIP_BUILD=1 ;;
-    --launch) LAUNCH=1 ;;
+    --launch) LAUNCH_MODE="always" ;;
+    --no-launch) LAUNCH_MODE="never" ;;
     --prefix)
       [ $# -ge 2 ] || {
         echo "Ошибка: --prefix требует путь" >&2
@@ -198,13 +201,32 @@ if [ "$PATH_OK" = "0" ]; then
   warn "Каталог $BIN_DIR сейчас не в PATH. Откройте новый терминал или выполните: export PATH=\"$BIN_DIR:\$PATH\""
 fi
 
+HAS_DISPLAY=0
+if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  HAS_DISPLAY=1
+fi
+LAUNCH=0
+case "$LAUNCH_MODE" in
+  always) LAUNCH=1 ;;
+  never) LAUNCH=0 ;;
+  auto)
+    if [ "$HAS_DISPLAY" = "1" ]; then
+      LAUNCH=1
+    fi
+    ;;
+esac
 if [ "$LAUNCH" = "1" ]; then
-  if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  if [ "$HAS_DISPLAY" = "1" ]; then
     log "Запускаю Handover AI..."
     nohup "$BIN_DIR/handover-desktop" >/dev/null 2>&1 &
   else
     warn "Графическое окружение не обнаружено — запустите handover-desktop вручную."
   fi
+fi
+
+DESKTOP_NOTE="  или в Linux — через меню приложений «Handover AI»."
+if [ "$LAUNCH" = "1" ] && [ "$HAS_DISPLAY" = "1" ]; then
+  DESKTOP_NOTE="$DESKTOP_NOTE Desktop запущен."
 fi
 
 cat <<EOF
@@ -214,7 +236,7 @@ cat <<EOF
   Desktop: $BIN_DIR/handover-desktop
 
 Запуск Desktop:  handover-desktop
-  или в Linux — через меню приложений «Handover AI».
+$DESKTOP_NOTE
 Запуск CLI:      handover --help
 
 API-ключ DeepSeek можно добавить прямо в приложении:

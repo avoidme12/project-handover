@@ -40,7 +40,7 @@ project-handover/
 ├── assets/
 │   ├── examples/              # full.json, incomplete.json, unclear.json
 │   ├── fonts/                 # DejaVuSans.ttf (fallback для символов дизайна)
-│   └── icon.svg               # иконка для ярлыка приложения
+│   └── icon.svg, icon.ico     # иконки для ярлыков (Linux / Windows)
 ├── docs/screenshots/          # реальные скриншоты Desktop
 ├── tests/README.md            # где лежат тесты (см. §11)
 ├── .github/workflows/ci.yml
@@ -547,13 +547,21 @@ update():
   `cargo build --release --locked -p handover-cli -p handover-desktop`,
   устанавливает бинарники в `$PREFIX/bin` (по умолчанию `~/.local/bin`),
   на Linux создаёт `.desktop`-ярлык и иконку (`assets/icon.svg`), проверяет
-  `handover --version`. Флаги: `--no-deps`, `--skip-build`, `--prefix DIR`,
+  `handover --version`, затем автоматически запускает Desktop, если задан
+  `DISPLAY`/`WAYLAND_DISPLAY` (`--no-launch` отключает, `--launch` форсирует).
+  Флаги: `--no-deps`, `--skip-build`, `--prefix DIR`, `--no-launch`,
   `--launch`, `--help`. Скрипт не читает и не копирует `.env`/ключи.
-- `install.ps1` (Windows): при отсутствии Rust скачивает и запускает
-  `rustup-init.exe`, собирает те же release-бинарники, копирует их в
-  `%LOCALAPPDATA%\HandoverAI\bin`, добавляет каталог в пользовательский
-  `PATH`, создаёт ярлык в меню «Пуск»; `-SkipBuild`, `-Prefix`. `install.cmd`
-  запускает PowerShell-скрипт двойным щелчком.
+- `install.ps1` (Windows, **UTF-8 с BOM** — иначе Windows PowerShell 5.1
+  читает кириллицу как ANSI и ломает строки): при отсутствии Rust скачивает и
+  запускает `rustup-init.exe`, собирает те же release-бинарники, копирует их
+  и `assets/icon.ico` в `%LOCALAPPDATA%\HandoverAI\bin`, добавляет каталог в
+  пользовательский `PATH` и отправляет `WM_SETTINGCHANGE` через
+  `SendMessageTimeout`, чтобы Explorer обновил окружение для новых
+  терминалов; создаёт ярлыки «Handover AI» **на рабочем столе** и в меню
+  «Пуск»; проверяет CLI (`handover.exe --version`) и наличие Desktop-файла;
+  запускает Desktop (`-NoLaunch` отключает). Параметры: `-SkipBuild`,
+  `-Prefix`, `-NoLaunch`. `install.cmd` (ASCII-only, чтобы cmd.exe не зависел
+  от кодовой страницы) запускает PowerShell-скрипт двойным щелчком.
 - Экран «Инструкция» (`views/help.rs`) содержит пошаговую памятку: получение
   и сохранение ключа, подготовка материалов, запуск анализа, разбор отчёта,
   экспорт, установка; кнопки «Открыть TaskFlow API», «Настройки DeepSeek»,
@@ -684,8 +692,10 @@ UI-тестов Desktop в MVP нет (есть 3 unit-теста вспомог
   `cargo clippy --workspace --all-targets -- -D warnings`, `bash -n install.sh`
   и `./install.sh --help`;
 - job `test` (matrix: ubuntu-latest, windows-latest, macos-latest):
-  проверка синтаксиса `install.sh` (Unix) / `install.ps1` (PowerShell Parser на
-  Windows), `cargo build --workspace --all-targets`, `cargo test --workspace`;
+  проверка синтаксиса `install.sh` (Unix) / `install.ps1` под **Windows
+  PowerShell 5.1** (`shell: powershell`: Parser + обязательный UTF-8 BOM;
+  в lint-джобе BOM дополнительно проверяется на Linux),
+  `cargo build --workspace --all-targets`, `cargo test --workspace`;
 - все GitHub Actions (`actions/checkout`, `dtolnay/rust-toolchain`,
   `Swatinem/rust-cache`) закреплены по полному SHA коммита; при обновлении
   stable-тулчейна SHA `dtolnay/rust-toolchain` нужно поднять вручную (в

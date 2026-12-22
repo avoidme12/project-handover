@@ -52,6 +52,10 @@ jobs:
           bash -n install.sh
           ./install.sh --help >/dev/null
 
+      - name: Check install.ps1 encoding (UTF-8 BOM)
+        run: |
+          python3 -c "import pathlib; b=pathlib.Path('install.ps1').read_bytes(); assert b.startswith(b'\xef\xbb\xbf'), 'install.ps1 должен начинаться с UTF-8 BOM (EF BB BF)'"
+
   test:
     name: Build and test (${{ matrix.os }})
     strategy:
@@ -85,16 +89,25 @@ jobs:
           bash -n install.sh
           ./install.sh --help >/dev/null
 
-      - name: Check install.ps1 syntax (Windows)
+      # Важно: используется Windows PowerShell 5.1 (shell: powershell), а не pwsh,
+      # чтобы поймать проблемы кодировки вроде чтения UTF-8 без BOM как ANSI.
+      - name: Check install.ps1 syntax and BOM (Windows PowerShell 5.1)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: |
+          $path = Join-Path (Get-Location) "install.ps1"
+          $bytes = [System.IO.File]::ReadAllBytes($path)
+          if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
+            Write-Error "install.ps1 должен быть в UTF-8 с BOM (EF BB BF)"
+            exit 1
+          }
           $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errors) | Out-Null
-          if ($errors) {
+          [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors) | Out-Null
+          if ($errors -and $errors.Count -gt 0) {
             $errors | ForEach-Object { Write-Error $_ }
             exit 1
           }
+          Write-Host "install.ps1: синтаксис и кодировка OK (Windows PowerShell $($PSVersionTable.PSVersion))"
 
       - name: Build workspace
         run: cargo build --workspace --all-targets

@@ -234,7 +234,7 @@ Markdown с теми же демо-данными.
 | Настройки-заглушка | сохранение режима в платформенный `settings.json`, управление API-ключом DeepSeek |
 | Нет просмотра содержимого | раскрывающийся предпросмотр каждого материала |
 | Нет инструкций в приложении | экран «Инструкция» в сайдбаре с пошаговой памяткой и рабочими кнопками |
-| Нет установщика | `install.sh` (Linux/macOS), `install.ps1` + `install.cmd` (Windows), ярлык в меню и иконка `assets/icon.svg` |
+| Нет установщика | `install.sh` (Linux/macOS), `install.ps1` (UTF-8 с BOM) + `install.cmd` (Windows): ярлык в меню (Linux), ярлыки на рабочем столе и в меню «Пуск» (Windows), иконки `assets/icon.svg` и `assets/icon.ico`, автозапуск Desktop после установки |
 
 ## 6. Технические изменения, необходимые для продукта
 
@@ -261,9 +261,14 @@ Markdown с теми же демо-данными.
    окружения или хранилища (`from_env_or_store`, `api_key_source`).
    `App` хранит только источник ключа и буфер поля ввода, который очищается
    после сохранения. Обновлены документация, README и скриншоты.
-7. **Установка:** добавлены `install.sh`, `install.ps1`, `install.cmd` и
-   `assets/icon.svg`; на Linux `install.sh` создаёт `.desktop`-ярлык
-   «Handover AI» с иконкой в меню приложений.
+7. **Установка:** добавлены `install.sh`, `install.ps1`, `install.cmd`,
+   `assets/icon.svg` и `assets/icon.ico`; на Linux `install.sh` создаёт
+   `.desktop`-ярлык «Handover AI» в меню приложений, на Windows `install.ps1`
+   создаёт ярлыки на рабочем столе и в меню «Пуск» и оба скрипта запускают
+   Desktop после установки. `install.ps1` хранится в UTF-8 с BOM: без BOM
+   Windows PowerShell 5.1 читает кириллицу как ANSI и ломает разбор строк
+   (именно эта ошибка была у пользователя Windows); CI проверяет файл под
+   Windows PowerShell 5.1.
 
 ## 7. Что ещё предстоит реализовать (вне MVP)
 
