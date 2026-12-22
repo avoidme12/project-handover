@@ -181,7 +181,7 @@ impl ResultSource {
     pub fn label(self) -> &'static str {
         match self {
             ResultSource::Deterministic => "детерминированная проверка",
-            ResultSource::Ai => "DeepSeek AI",
+            ResultSource::Ai => "AI-анализ (выбранный провайдер)",
             ResultSource::DeterministicFallback => "резервная детерминированная проверка",
         }
     }
@@ -194,7 +194,7 @@ pub enum AnalysisMode {
     /// Детерминированная проверка без обращения к AI.
     #[default]
     Deterministic,
-    /// Анализ выполнен с помощью DeepSeek AI.
+    /// Анализ выполнен с помощью выбранного AI-провайдера.
     Ai,
     /// AI был запрошен, но недоступен или вернул некорректный ответ —
     /// использован детерминированный резервный режим.
@@ -203,10 +203,11 @@ pub enum AnalysisMode {
 
 impl AnalysisMode {
     /// Подпись режима для интерфейса и отчётов.
+    /// Конкретный провайдер и модель хранятся в `mode_details`.
     pub fn label(self) -> &'static str {
         match self {
             AnalysisMode::Deterministic => "Детерминированный режим (без AI)",
-            AnalysisMode::Ai => "DeepSeek AI",
+            AnalysisMode::Ai => "AI-анализ",
             AnalysisMode::AiFallback => "Резервный детерминированный режим",
         }
     }
@@ -221,12 +222,12 @@ impl AnalysisMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ModePreference {
-    /// DeepSeek, если настроен ключ; иначе детерминированный режим.
+    /// Выбранный AI-провайдер, если настроен его ключ; иначе детерминированный режим.
     #[default]
     Auto,
     /// Всегда детерминированная проверка.
     Deterministic,
-    /// DeepSeek; при недоступности — детерминированный резервный режим.
+    /// Выбранный AI-провайдер; при недоступности — детерминированный резервный режим.
     Ai,
 }
 
@@ -241,9 +242,9 @@ impl ModePreference {
     /// Подпись для интерфейса.
     pub fn label(self) -> &'static str {
         match self {
-            ModePreference::Auto => "Авто (DeepSeek при наличии ключа)",
+            ModePreference::Auto => "Авто (AI при наличии ключа)",
             ModePreference::Deterministic => "Только детерминированный",
-            ModePreference::Ai => "DeepSeek AI (с резервным режимом)",
+            ModePreference::Ai => "AI-провайдер (с резервным режимом)",
         }
     }
 
@@ -251,13 +252,13 @@ impl ModePreference {
     pub fn description(self) -> &'static str {
         match self {
             ModePreference::Auto => {
-                "Если DEEPSEEK_API_KEY задан, используется DeepSeek; иначе — детерминированная проверка."
+                "Если API-ключ выбранного AI-провайдера задан, используется он; иначе — детерминированная проверка."
             }
             ModePreference::Deterministic => {
                 "Без сетевых запросов: проверка по правилам и подтверждениям из материалов."
             }
             ModePreference::Ai => {
-                "DeepSeek оценивает содержимое материалов; при ошибке или отсутствии ключа формируется отчёт в резервном режиме."
+                "Выбранный AI-провайдер оценивает содержимое материалов; при ошибке или отсутствии ключа формируется отчёт в резервном режиме."
             }
         }
     }

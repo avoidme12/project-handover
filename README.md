@@ -12,14 +12,17 @@ Desktop-приложение на Rust/egui. Оба используют одн�
 
 ![Экран «Новый анализ»](docs/screenshots/01-new-analysis.png)
 
-| Новый анализ | Отчёт | Настройки | Инструкция |
-|---|---|---|---|
-| ![Новый анализ](docs/screenshots/01-new-analysis.png) | ![Отчёт](docs/screenshots/02-report.png) | ![Настройки](docs/screenshots/03-settings.png) | ![Инструкция](docs/screenshots/05-help.png) |
+| Новый анализ | Отчёт | Чек-лист | Настройки | Инструкция |
+|---|---|---|---|---|
+| ![Новый анализ](docs/screenshots/01-new-analysis.png) | ![Отчёт](docs/screenshots/02-report.png) | ![Чек-лист](docs/screenshots/07-checklist.png) | ![Настройки](docs/screenshots/03-settings.png) | ![Инструкция](docs/screenshots/05-help.png) |
 
 > Оформление Desktop — тёмная тема из `project-handover-dark.zip`: тёмная
 > палитра, векторный пиксельный логотип «HAND» (`assets/logo.svg`),
 > моноширинные ASCII-иллюстрации, карточки с уголками, точечная сетка и
 > текстовые шкалы готовности (см. `DESIGN_INTEGRATION.md` §8).
+
+Пример самодостаточного HTML-отчёта (экспорт `handover analyze ... --output report.html`):
+[`docs/sample-report.html`](docs/sample-report.html) · [скриншот](docs/screenshots/06-html-report.png).
 
 ## Установка одной командой
 
@@ -68,15 +71,16 @@ handover --help     # CLI
 1. Запустите Desktop: `handover-desktop` (после `./install.sh`) или из
    исходников — из папки проекта выполните `cargo run -p handover-desktop`
    (если `cargo` не найден: `source "$HOME/.cargo/env"`).
-2. При желании добавьте API-ключ DeepSeek прямо в приложении:
-   **«Настройки» → «DeepSeek API» → вставить ключ → «Сохранить ключ»**.
-   Без ключа всё работает в детерминированном режиме.
+2. При желании добавьте API-ключ прямо в приложении: **«Настройки» →
+   «AI-провайдер и API-ключ» → выбрать провайдера (DeepSeek, OpenAI, Anthropic,
+   Gemini, OpenRouter, Groq, Mistral или xAI) → вставить ключ → «Сохранить
+   ключ»**. Без ключа всё работает в детерминированном режиме.
 3. Откройте **«Инструкция»** в левом меню — там пошаговая памятка
    (ключ, материалы, анализ, отчёт, экспорт, установка).
 4. Для проверки за минуту: **«Открыть TaskFlow API»** → **«Запустить анализ»**.
-   С ключом используется DeepSeek AI (обычно 5–30 секунд), без ключа —
-   детерминированная проверка (мгновенно). Фактический режим всегда указан
-   в шапке отчёта.
+   С ключом используется выбранный AI-провайдер (обычно 5–30 секунд), без
+   ключа — детерминированная проверка (мгновенно). Фактический режим,
+   провайдер и модель всегда указаны в шапке отчёта.
 5. В отчёте: фильтры, раскрывающиеся карточки (причина, проблема, последствия,
    рекомендация, подтверждение), «Повторить анализ» и «Экспорт отчёта»
    (рядом выбирается формат Markdown / JSON / TXT).
@@ -101,18 +105,24 @@ handover analyze --input assets/examples/unclear.json --mode deterministic
 - **Проверка содержимого, а не только наличия файлов:** детерминированный
   анализатор разбивает материалы на разделы, ищет смысловые признаки,
   оговорки и противоречия, приводит цитаты-подтверждения.
-- **DeepSeek AI** (OpenAI-совместимый API) для смысловой оценки материалов
-  с защитой от prompt injection и строгой валидацией JSON-ответа.
-- **Детерминированный резервный режим:** если ключа нет, DeepSeek недоступен
-  или вернул некорректный ответ, формируется полноценный отчёт; его
-  фактический режим всегда виден пользователю.
+- **8 AI-провайдеров на выбор:** DeepSeek, OpenAI (ChatGPT), Anthropic
+  (Claude), Google Gemini, OpenRouter, Groq, Mistral AI и xAI (Grok) — с
+  защитой от prompt injection и строгой валидацией JSON-ответа.
+- **Детерминированный резервный режим:** если ключа нет, AI-провайдер
+  недоступен или вернул некорректный ответ, формируется полноценный отчёт;
+  его фактический режим, провайдер и модель всегда видны пользователю.
 - **Точная формула готовности** без округления промежуточных значений:
   `Σ весов present / Σ весов всех пунктов × 100%` (по умолчанию веса равны 1).
-- **Экспорт** отчёта в JSON, Markdown и TXT (CLI и Desktop).
+- **Экспорт** отчёта в JSON, Markdown, TXT и **HTML** (самодостаточный
+  красивый отчёт со встроенными стилями) — CLI и Desktop.
+- **CLI-first:** `handover analyze | checklist | example | explain`, скрипты
+  `scripts/analyze-repo.py` (анализ документации любого репозитория) и
+  `scripts/demo.sh` (сценарий кейса 02).
 - **Desktop:** анализ в фоновом потоке (UI не блокируется), выбор файлов и
   папок, drag-and-drop, ручной ввод, просмотр содержимого материалов,
-  удаление, фильтры, раскрытие пунктов, повторный анализ, настройки,
-  управление API-ключом DeepSeek и встроенный экран «Инструкция».
+  удаление, фильтры, раскрытие пунктов, повторный анализ, экран «Чек-лист»,
+  настройки с выбором провайдера/модели и управлением ключами, встроенная
+  «Инструкция».
 - **Безопасность:** ключ не хранится в репозитории, вводится в защищённом
   поле и после сохранения не отображается, не попадает в отчёты, экспорт и
   логи; лимиты размеров; пользовательский код не исполняется.
@@ -129,11 +139,11 @@ project-handover/
 ├── install.sh                     # установка одной командой: Linux / macOS
 ├── install.ps1 / install.cmd      # установка одной командой: Windows
 ├── crates/
-│   ├── core/                      # handover-core: модели, чек-лист, checker, analyzer, report, demo
-│   ├── ai/                        # handover-ai: DeepSeek-клиент, промпты, разбор JSON, выбор ключа
-│   ├── cli/                       # handover-cli: бинарник `handover`
-│   ├── desktop/                   # handover-desktop: egui/eframe UI (дизайн + «Инструкция»)
-│   └── platform/                  # handover-platform: пути ОС, settings.json, credentials.json
+│   ├── core/                      # handover-core: модели, чек-лист, checker, analyzer, report (HTML/MD/TXT/JSON), explain
+│   ├── ai/                        # handover-ai: 8 AI-провайдеров (OpenAI-совместимые + Anthropic), выбор ключа/модели
+│   ├── cli/                       # handover-cli: бинарник `handover` (analyze/checklist/example/explain)
+│   ├── desktop/                   # handover-desktop: egui/eframe UI (дизайн, чек-лист, инструкция)
+│   └── platform/                  # handover-platform: пути ОС, settings.json, credentials.json (ключи по провайдерам)
 ├── assets/
 │   ├── examples/                  # full/incomplete/unclear + partial-* (кейс 02)
 │   ├── demo-project/              # Desktop-демо: проект без инструкции и тестов
@@ -142,8 +152,15 @@ project-handover/
 │   ├── fonts/                     # DejaVuSans.ttf (fallback для символов дизайна)
 │   ├── icon.svg, icon.ico         # иконки для ярлыков (Linux / Windows)
 │   └── logo.svg                   # векторный логотип «HAND» в сайдбаре
-├── docs/screenshots/              # реальные скриншоты Desktop
-├── scripts/check-secrets.sh       # проверка, что секреты не попали в git (CI)
+├── docs/
+│   ├── screenshots/               # реальные скриншоты Desktop и HTML-отчёта
+│   ├── sample-report.html         # пример самодостаточного HTML-отчёта
+│   ├── slides/index.html          # 4 слайда для защиты (стрелки ←/→)
+│   └── PITCH_5MIN.md              # сценарий выступления на 5 минут + ответы на вопросы
+├── scripts/
+│   ├── check-secrets.sh           # проверка, что секреты не попали в git (CI)
+│   ├── analyze-repo.py            # статический анализ документации любого репозитория
+│   └── demo.sh                    # демо кейса 02 из терминала
 ├── tests/README.md                # где лежат тесты
 ├── .github/workflows/ci.yml       # fmt, clippy, build и тесты на Linux/Windows/macOS
 ├── .env.example                   # шаблон окружения (без секретов)
@@ -184,30 +201,53 @@ rustc --version
 cargo --version
 ```
 
-## API-ключ DeepSeek
+## AI-провайдеры и API-ключи
 
-> **Чей ключ используется?** Только ваш (bring your own key). Handover AI не
-> содержит встроенного или общего API-ключа: его нет ни в репозитории, ни в
-> собранных бинарниках, а `install.sh` / `install.ps1` не копируют `.env` и
-> `credentials.json`. Каждый пользователь вводит собственный ключ DeepSeek в
-> «Настройках» или через `.env` / переменную окружения, либо работает без
-> ключа в детерминированном режиме. Не раздавайте свой `.env`,
-> `credentials.json` и сборки с ключом.
+> **Чей ключ используется?** Только ваш (bring your own key), для выбранного
+> вами провайдера. Handover AI не содержит встроенного или общего
+> API-ключа: его нет ни в репозитории, ни в собранных бинарниках, а
+> `install.sh` / `install.ps1` не копируют `.env` и `credentials.json`.
+> Каждый пользователь вводит собственный ключ в «Настройках» или через `.env` /
+> переменную окружения, либо работает без ключа в детерминированном режиме.
+> Не раздавайте свой `.env`, `credentials.json` и сборки с ключом.
 
-Ключ нужен только для AI-режима. Его можно задать тремя способами (в порядке
-приоритета):
+Поддерживаемые провайдеры:
 
-1. **Переменная окружения `DEEPSEEK_API_KEY`** или файл `.env` в каталоге
-   запуска (Desktop и CLI загружают `.env` из текущего каталога и его
-   родителей).
-2. **Прямо в приложении:** «Настройки» → «DeepSeek API» → вставить ключ →
-   «Сохранить ключ». Ключ хранится локально в `credentials.json` в каталоге
-   конфигурации пользователя:
+| Провайдер | ID (`--provider`) | Переменная окружения | Модель по умолчанию | API |
+|---|---|---|---|---|
+| DeepSeek | `deepseek` | `DEEPSEEK_API_KEY` | `deepseek-chat` | OpenAI-совместимый |
+| OpenAI (ChatGPT) | `openai` | `OPENAI_API_KEY` | `gpt-4o-mini` | OpenAI-совместимый |
+| Anthropic (Claude) | `anthropic` | `ANTHROPIC_API_KEY` | `claude-sonnet-4-5` | Messages API |
+| Google Gemini | `gemini` | `GEMINI_API_KEY` (или `GOOGLE_API_KEY`) | `gemini-2.5-flash` | OpenAI-совместимый |
+| OpenRouter | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | OpenAI-совместимый |
+| Groq | `groq` | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | OpenAI-совместимый |
+| Mistral AI | `mistral` | `MISTRAL_API_KEY` | `mistral-small-latest` | OpenAI-совместимый |
+| xAI (Grok) | `xai` | `XAI_API_KEY` | `grok-3-mini` | OpenAI-совместимый |
+
+Ключ можно задать (в порядке приоритета):
+
+1. **Переменной окружения провайдера** из таблицы или файлом `.env` в каталоге
+   запуска (Desktop и CLI загружают `.env` из текущего каталога и его родителей).
+2. **Прямо в приложении:** «Настройки» → «AI-провайдер и API-ключ» → выбрать
+   провайдера, вставить ключ → «Сохранить ключ». Модель можно изменить в поле
+   рядом. Ключи хранятся локально **раздельно для каждого провайдера** в
+   `credentials.json` в каталоге конфигурации пользователя:
    - Linux: `~/.config/handover-ai/credentials.json` (права `600`);
    - Windows: `%APPDATA%\HandoverAI\credentials.json`;
    - macOS: `~/Library/Application Support/HandoverAI/credentials.json`.
-   Кнопка «Удалить сохранённый ключ» удаляет файл; этот же ключ использует CLI.
+   Кнопка «Удалить сохранённый ключ» удаляет ключ только выбранного
+   провайдера; ключи других провайдеров сохраняются. Этот же ключ использует CLI.
 3. **Не задавать ключ** — тогда работает детерминированный режим (без сети).
+
+Выбор активного провайдера: CLI `--provider <id>` → переменная окружения
+`HANDOVER_AI_PROVIDER` → настройка `ai_provider` в `settings.json` → первый
+провайдер с доступным ключом (в порядке таблицы) → DeepSeek по умолчанию.
+Модель: `--model` → `HANDOVER_AI_MODEL` → (для DeepSeek также `DEEPSEEK_MODEL`)
+→ модель из настроек → модель по умолчанию. Дополнительно для всех
+провайдеров: `HANDOVER_AI_BASE_URL` (свой прокси/шлюз, только https или
+loopback http), `HANDOVER_AI_TIMEOUT_SECS`, `HANDOVER_AI_MAX_RETRIES`.
+Старые переменные `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`,
+`DEEPSEEK_TIMEOUT_SECS`, `DEEPSEEK_MAX_RETRIES` продолжат работать.
 
 Шаблон `.env` (альтернатива для терминала и CI):
 
@@ -217,14 +257,26 @@ cp .env.example .env
 
 ```dotenv
 DEEPSEEK_API_KEY=ваш_ключ_DeepSeek
+# Любой другой провайдер (достаточно одного или нескольких):
+# OPENAI_API_KEY=
+# ANTHROPIC_API_KEY=
+# GEMINI_API_KEY=
+# OPENROUTER_API_KEY=
+# GROQ_API_KEY=
+# MISTRAL_API_KEY=
+# XAI_API_KEY=
 # Необязательно:
-# DEEPSEEK_BASE_URL=https://api.deepseek.com
-# DEEPSEEK_MODEL=deepseek-chat
-# DEEPSEEK_TIMEOUT_SECS=60
-# DEEPSEEK_MAX_RETRIES=2
+# HANDOVER_AI_PROVIDER=openai
+# HANDOVER_AI_MODEL=gpt-4o-mini
+# HANDOVER_AI_BASE_URL=https://api.openai.com/v1
+# HANDOVER_AI_TIMEOUT_SECS=60
+# HANDOVER_AI_MAX_RETRIES=2
 ```
 
-- Получить ключ: личный кабинет DeepSeek → `platform.deepseek.com` → API keys.
+- Где получить ключ — подсказка выводится в «Настройках» для каждого
+  провайдера (например, `platform.deepseek.com -> API keys`,
+  `platform.openai.com -> API keys`, `console.anthropic.com -> API keys`,
+  `aistudio.google.com -> API keys`).
 - Переменная окружения имеет приоритет над сохранённым локальным ключом.
 - **Никогда не коммитьте `.env` и `credentials.json`** — `.env` в
   `.gitignore`, а `credentials.json` лежит вне репозитория, в каталоге
@@ -262,21 +314,30 @@ handover analyze --input assets/examples/full.json
 handover analyze --input assets/examples/incomplete.json \
     --mode deterministic --output report.json
 
-# Экспорт в Markdown или TXT (формат определяется расширением)
+# Экспорт в Markdown, TXT или красивый самодостаточный HTML
 handover analyze --input assets/examples/unclear.json \
     --mode deterministic --output report.md
 handover analyze --input assets/examples/full.json --output report.txt
+handover analyze --input assets/examples/partial-no-install-tests.json \
+    --mode deterministic --output report.html
 
 # Принудительный формат и вывод в stdout
 handover analyze --input assets/examples/full.json --mode deterministic --format json
+handover analyze --input assets/examples/full.json --mode deterministic --format html > report.html
 
-# Режим DeepSeek AI; при недоступности — детерминированный резерв
+# AI-режим: провайдер и модель можно выбрать явно; при недоступности — резерв
 handover analyze --input assets/examples/full.json --mode ai --format markdown
+handover analyze --input assets/examples/full.json --mode ai --provider openai --model gpt-4o-mini
+handover analyze --input assets/examples/full.json --mode deterministic --provider anthropic
 
-# Чек-лист (text, markdown, json)
+# Чек-лист (text, markdown, json, html)
 handover checklist
 handover checklist --format markdown
 handover checklist --format json
+handover checklist --format html
+
+# Объяснить алгоритм статического анализа и формулу оценки
+handover explain
 
 # Демонстрационные проекты
 handover example --type full
@@ -289,17 +350,38 @@ handover example --type unclear
 | Флаг | Описание |
 |---|---|
 | `--input FILE` | JSON-файл проекта (обязателен) |
-| `--output FILE` | файл отчёта (`.json`, `.md`, `.txt`) или `-` для stdout |
-| `--format text\|markdown\|json` | формат; по умолчанию — по расширению `--output`, иначе `text` |
+| `--output FILE` | файл отчёта (`.json`, `.md`, `.txt`, `.html`) или `-` для stdout |
+| `--format text\|markdown\|json\|html` | формат; по умолчанию — по расширению `--output`, иначе `text` |
 | `--mode auto\|deterministic\|ai` | режим анализа; по умолчанию — из пользовательских настроек, иначе `auto` |
+| `--provider deepseek\|openai\|anthropic\|gemini\|openrouter\|groq\|mistral\|xai` | AI-провайдер (по умолчанию — из настроек/окружения или первый с ключом) |
+| `--model MODEL` | модель провайдера (переопределяет модель из настроек/по умолчанию) |
 
 Поведение режимов:
 
 - `deterministic` — только локальная проверка, без сети;
-- `auto` — DeepSeek, если задан `DEEPSEEK_API_KEY`, иначе детерминированный режим;
-- `ai` — DeepSeek; если ключа нет или сервис недоступен/вернул некорректный
-  ответ, формируется отчёт в **резервном детерминированном режиме**
-  (`mode = "ai_fallback"`), код выхода 0.
+- `auto` — выбранный AI-провайдер, если задан его ключ, иначе детерминированный
+  режим;
+- `ai` — выбранный AI-провайдер; если ключа нет или сервис недоступен/вернул
+  некорректный ответ, формируется отчёт в **резервном детерминированном
+  режиме** (`mode = "ai_fallback"`), код выхода 0.
+
+### Скрипты статического анализа
+
+```bash
+# Собрать документацию любого репозитория и запустить анализ одной командой
+python3 scripts/analyze-repo.py /path/to/repo --mode deterministic
+python3 scripts/analyze-repo.py . --output report.html
+python3 scripts/analyze-repo.py /path/to/repo --provider openai --mode ai
+
+# Самоанализ документации Handover AI (без демо-фикстур в assets)
+python3 scripts/analyze-repo.py . --exclude assets --mode deterministic
+
+# Демо кейса 02 из терминала: 100% → 77.78% → 88.89% → 100% и 0% unclear
+./scripts/demo.sh
+
+# Проверка, что секреты не попали в git (используется в CI)
+./scripts/check-secrets.sh
+```
 
 При сохранении в файл CLI печатает краткую сводку (путь, режим, готовность,
 счётчики). При выводе в stdout печатается только отчёт: JSON пригоден для
@@ -355,18 +437,21 @@ cargo build --release -p handover-desktop
    и приоритету, раскрывающиеся карточки с причиной, проблемой, последствиями,
    рекомендацией; при резервном режиме — причина и замечания к ответу AI.
    «Повторить анализ» перезапускает проверку. Рядом с кнопкой «Экспорт отчёта»
-   выбирается формат (Markdown, JSON, TXT): формат определяет имя файла и
+   выбирается формат (Markdown, HTML, JSON, TXT): формат определяет имя файла и
    фильтр в диалоге, а если ввести другое поддерживаемое расширение — оно
    имеет приоритет.
-4. **Настройки:** режим анализа по умолчанию (общий с CLI); управление
-   ключом DeepSeek — ввод в защищённом поле, «Сохранить ключ», «Удалить
+4. **Чек-лист:** отдельный экран со всеми 9 требованиями, категориями,
+   приоритетами, весами и пояснением формулы готовности.
+5. **Настройки:** режим анализа по умолчанию (общий с CLI); выбор
+   AI-провайдера (8 вариантов), редактируемая модель, управление ключом
+   выбранного провайдера — ввод в защищённом поле, «Сохранить ключ», «Удалить
    сохранённый ключ», «Проверить наличие ключа», индикатор источника ключа
    (переменная окружения или сохранённый локальный ключ) и пути к
-   `settings.json` / `credentials.json`. Сам ключ после сохранения не
-   отображается.
-5. **Инструкция:** встроенная пошаговая памятка (ключ, материалы, анализ,
-   отчёт, экспорт, установка) с кнопками «Открыть TaskFlow API»,
-   «Настройки DeepSeek» и «Новый анализ».
+   `settings.json` / `credentials.json` (ключи хранятся раздельно для каждого
+   провайдера). Сам ключ после сохранения не отображается.
+6. **Инструкция:** встроенная пошаговая памятка (провайдер и ключ, материалы,
+   анализ, отчёт, экспорт, установка, краткое объяснение статического анализа)
+   с кнопками «Открыть TaskFlow API», «Настройки AI» и «Новый анализ».
 
 > На Linux файловые диалоги работают через GTK3 (`libgtk-3-dev`), на Windows и
 > macOS — через нативные диалоги ОС.
@@ -436,13 +521,17 @@ Readiness = Σ весов пунктов present / Σ весов всех пун
    `assets/demo-vague` (README проекта PixelBoard с общими фразами) →
    «Запустить анализ». Отчёт: **0%**, 9 `unclear`, «Нужны уточнения» — ни один
    пункт не `present`, но и не `missing`: сведения упомянуты без конкретики.
-5. **AI-режим (опционально):** в «Настройках» вставьте свой ключ DeepSeek →
-   «Сохранить ключ» → повторите шаг 1–4; в шапке отчёта появится `DeepSeek AI`.
-   Без ключа тот же сценарий полностью работает офлайн в детерминированном
-   режиме.
+5. **AI-режим (опционально):** в «Настройках» выберите провайдера (DeepSeek,
+   OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral или xAI), вставьте свой
+   ключ → «Сохранить ключ» → повторите шаг 1–4; в шапке отчёта появится
+   `AI-анализ · <провайдер> / <модель>`. Без ключа тот же сценарий полностью
+   работает офлайн в детерминированном режиме — AI для демо не обязателен.
+6. **Экспорт для жюри:** выберите формат HTML → «Экспорт отчёта» → готовый
+   самодостаточный файл (пример: `docs/sample-report.html`).
 
-Тот же сценарий из терминала — командами из таблицы выше (удобно для
-быстрой проверки без GUI).
+Тот же сценарий из терминала — командами из таблицы выше, скриптом
+`./scripts/demo.sh` или `python3 scripts/analyze-repo.py . --mode deterministic`
+для анализа документации любого репозитория.
 
 ## Тесты, форматирование и статический анализ
 
@@ -452,13 +541,15 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-- 84 автоматических теста: Core (32), AI (25), CLI (15), Desktop (4),
-  Platform (8).
-- Реальные запросы к DeepSeek в тестах **не выполняются**: используется
-  локальный mock HTTP-сервер, а также проверяются резервный режим, ошибки,
-  тайм-ауты и отсутствие утечки ключа. CLI-тесты запускают бинарник в
-  изолированном временном каталоге, поэтому даже наличие `.env` с реальным
-  ключом в корне репозитория не приведёт к платным запросам при `cargo test`.
+- 97 автоматических тестов: Core (35), AI (30), CLI (18), Desktop (4),
+  Platform (10).
+- Тесты **не обращаются** к реальным AI-сервисам: используется локальный mock
+  HTTP-сервер (OpenAI-совместимый и Anthropic Messages API), проверяются
+  резервный режим, ошибки, тайм-ауты, сетевая граница и отсутствие утечки
+  ключа. CLI-тесты запускают бинарник в изолированном временном каталоге и
+  очищают переменные окружения всех провайдеров, поэтому наличие `.env` или
+  ключей в окружении разработчика не приведёт к платным запросам при
+  `cargo test`.
 - Тесты CLI запускают собранный бинарник и сравнивают его JSON-отчёт с
   результатом Core Engine (тот же движок вызывает Desktop).
 - Подробное описание покрытия — в `TECHNICAL_ARCHITECTURE.md` §11.
@@ -494,7 +585,7 @@ cargo build --release -p handover-cli -p handover-desktop
 
 Статус проверки:
 
-- **Linux (Kali, rustc 1.100.1):** сборка, 84 теста, fmt, clippy, запуск
+- **Linux (Kali, rustc 1.100.1):** сборка, 97 тестов, fmt, clippy, запуск
   Desktop под Xvfb и ручной сценарий — проверены локально. `./install.sh`
   проверен полностью (release-сборка, установка в `~/.local/bin`, ярлык в
   меню, `handover --version`). Ввод, сохранение и удаление API-ключа в
@@ -514,9 +605,11 @@ cargo build --release -p handover-cli -p handover-desktop
 ## Безопасность
 
 - Приложение не поставляет встроенный/общий API-ключ: каждый пользователь
-  использует свой ключ (BYOK) либо детерминированный режим. В репозитории и
-  бинарниках ключа нет; CI-скрипт `scripts/check-secrets.sh` проверяет, что
-  `.env`, `credentials.json` и значения, похожие на ключи, не попали в git.
+  использует свой ключ выбранного провайдера (BYOK) либо детерминированный
+  режим. В репозитории и бинарниках ключа нет; CI-скрипт
+  `scripts/check-secrets.sh` проверяет, что `.env`, `credentials.json` и
+  значения, похожие на ключи, не попали в git. Ключи разных провайдеров
+  хранятся раздельно; удаление ключа одного провайдера не затрагивает другие.
 - Секреты не хранятся в репозитории (`.env` игнорируется, есть только
   `.env.example`; `credentials.json` лежит вне репозитория в каталоге
   конфигурации пользователя).
@@ -550,6 +643,12 @@ cargo build --release -p handover-cli -p handover-desktop
   дизайнера, сохранённые компоненты, адаптация под Rust, что реализовано.
 - [`TECHNICAL_ARCHITECTURE.md`](TECHNICAL_ARCHITECTURE.md) — архитектура
   крейтов, алгоритмы, AI-контракт, режимы, безопасность, тесты, CI.
+- [`docs/slides/index.html`](docs/slides/index.html) — 4 слайда для защиты
+  (открыть в браузере, навигация стрелками ←/→ или пробелом).
+- [`docs/PITCH_5MIN.md`](docs/PITCH_5MIN.md) — сценарий выступления на 5 минут,
+  тайминг и быстрые ответы на вопросы жюри.
+- [`docs/sample-report.html`](docs/sample-report.html) — пример
+  самодостаточного HTML-отчёта (кейс 02, 77.78%).
 - [`tests/README.md`](tests/README.md) — где находятся тесты.
 
 ## Лицензия

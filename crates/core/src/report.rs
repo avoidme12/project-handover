@@ -519,3 +519,251 @@ pub fn render_text(report: &AnalysisReport) -> String {
     }
     out
 }
+
+const HTML_STYLE: &str = r#"
+:root { color-scheme: dark; --bg:#080808; --panel:#121212; --surface:#1c1c1c; --text:#eeeeee; --muted:#8f8f8f; --border:#303030; --ok:#7ee787; --bad:#ff7b72; --warn:#e3b341; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.page { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
+.top { border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 24px; }
+.brand { font-size: 12px; letter-spacing: .18em; font-weight: 700; color: var(--muted); }
+h1 { font-size: 34px; margin: 10px 0 6px; font-weight: 650; }
+h2 { font-size: 20px; margin: 28px 0 12px; }
+.meta { color: var(--muted); margin: 0; font-size: 13px; }
+.banner { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--warn); padding: 12px 16px; border-radius: 6px; margin-top: 16px; font-size: 13px; }
+.hero { display: flex; gap: 28px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px; }
+.ring { --p: 0; width: 150px; height: 150px; flex: 0 0 150px; border-radius: 50%; background: conic-gradient(var(--text) calc(var(--p) * 1%), var(--surface) 0); display: grid; place-items: center; }
+.ring-inner { width: 118px; height: 118px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; align-content: center; }
+.ring-inner strong { font-size: 28px; line-height: 1; }
+.ring-inner span { font-size: 10.5px; color: var(--muted); margin-top: 5px; text-transform: uppercase; letter-spacing: .08em; }
+.verdict h2 { margin: 0 0 6px; font-size: 26px; }
+.verdict p { margin: 0 0 6px; }
+.muted { color: var(--muted); font-size: 12.5px; }
+.disclaimer { color: var(--muted); font-size: 12.5px; margin: 12px 2px 0; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.stat b { display: block; font-size: 32px; line-height: 1; margin-bottom: 6px; }
+.stat span { color: var(--muted); font-size: 12.5px; }
+.recs { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: rec; }
+.recs li { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.item { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+.item summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 16px; list-style: none; }
+.item summary::-webkit-details-marker { display: none; }
+.item summary::before { content: "▸"; color: var(--muted); font-size: 11px; }
+.item[open] summary::before { content: "▾"; }
+.item .title { font-weight: 600; margin-right: auto; }
+.badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; white-space: nowrap; background: var(--surface); }
+.badge.ok { color: var(--ok); border-color: rgba(126,231,135,.35); }
+.badge.bad { color: var(--bad); border-color: rgba(255,123,114,.4); }
+.badge.warn { color: var(--warn); border-color: rgba(227,179,65,.4); }
+.badge.crit { background: var(--text); color: var(--bg); border-color: var(--text); }
+.item .body { padding: 4px 18px 16px 32px; border-top: 1px solid var(--border); }
+.item .body p { margin: 10px 0 0; }
+.k { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+.item ul { margin: 4px 0 0; padding-left: 18px; }
+.item li { margin: 2px 0; }
+footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+@media (max-width: 720px) { .hero { flex-direction: column; align-items: flex-start; } .stats { grid-template-columns: repeat(2, 1fr); } .item .body { padding-left: 18px; } }
+@media print { body { background:#fff; color:#111; } .hero, .stat, .item, .recs li { background:#fff; border-color:#ccc; } .ring-inner { background:#fff; } .k, .muted, .meta, .disclaimer, footer { color:#555; } .badge.crit { background:#111; color:#fff; } }
+"#;
+
+/// Экранировать текст для вставки в HTML.
+fn escape_html(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Отрендерить отчёт в самодостаточный HTML-файл (встроенные стили,
+/// без внешних ресурсов и скриптов). Все данные экранируются.
+pub fn render_html(report: &AnalysisReport) -> String {
+    let mut out = String::new();
+    out.push_str("<!DOCTYPE html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Handover AI — ");
+    out.push_str(&escape_html(&report.project_name));
+    out.push_str("</title>\n<style>");
+    out.push_str(HTML_STYLE);
+    out.push_str("</style>\n</head>\n<body>\n<main class=\"page\">\n");
+
+    let _ = writeln!(
+        out,
+        "<header class=\"top\">\n<div class=\"brand\">HANDOVER AI · PROJECT HANDOVER REPORT</div>\n<h1>{}</h1>",
+        escape_html(&report.project_name)
+    );
+    let mut meta = format!("Анализ от {}", escape_html(&report.generated_at));
+    meta.push_str(&format!(" · Режим: {}", report.mode.label()));
+    if let Some(provider) = &report.mode_details.provider {
+        meta.push_str(&format!(" · {}", escape_html(provider)));
+    }
+    if let Some(model) = &report.mode_details.model {
+        meta.push_str(&format!(" / {}", escape_html(model)));
+    }
+    let _ = writeln!(out, "<p class=\"meta\">{meta}</p>");
+    if report.mode_details.fallback_used {
+        let reason = report
+            .mode_details
+            .fallback_reason
+            .as_deref()
+            .unwrap_or("AI-анализ недоступен — использованы детерминированные результаты.");
+        let _ = writeln!(
+            out,
+            "<div class=\"banner\"><b>Резервный детерминированный режим.</b> {}</div>",
+            escape_html(reason)
+        );
+    }
+    if !report.mode_details.warnings.is_empty() {
+        let _ = writeln!(
+            out,
+            "<div class=\"banner\"><b>Замечания к ответу AI:</b><ul>"
+        );
+        for warning in &report.mode_details.warnings {
+            let _ = writeln!(out, "<li>{}</li>", escape_html(warning));
+        }
+        let _ = writeln!(out, "</ul></div>");
+    }
+    out.push_str("</header>\n");
+
+    let percent = if report.readiness_percent.is_finite() {
+        report.readiness_percent.clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
+    let _ = writeln!(
+        out,
+        "<section class=\"hero\">\n<div class=\"ring\" style=\"--p:{percent:.2}\"><div class=\"ring-inner\"><strong>{}</strong><span>готовность</span></div></div>\n<div class=\"verdict\"><h2>{}</h2><p>{}</p><p class=\"muted\">Формула: {} из {} пунктов present; сумма весов — {} из {}.</p></div>\n</section>",
+        escape_html(&format_percent(report.readiness_percent)),
+        escape_html(&report.verdict.title),
+        escape_html(&report.verdict.summary),
+        report.counts.present,
+        report.counts.total,
+        format_weight(report.readiness.present_weight),
+        format_weight(report.readiness.total_weight)
+    );
+    let _ = writeln!(
+        out,
+        "<p class=\"disclaimer\">{}</p>",
+        escape_html(&report.disclaimer)
+    );
+
+    let _ = writeln!(out, "<section class=\"stats\">");
+    for (value, label) in [
+        (report.counts.present, "Присутствует"),
+        (report.counts.missing, "Отсутствует"),
+        (report.counts.unclear, "Требует уточнения"),
+        (report.counts.critical, "Критических проблем"),
+    ] {
+        let _ = writeln!(
+            out,
+            "<div class=\"stat\"><b>{value}</b><span>{label}</span></div>"
+        );
+    }
+    out.push_str("</section>\n");
+
+    if !report.recommendations.is_empty() {
+        out.push_str("<h2>Рекомендации по приоритету</h2>\n<ol class=\"recs\">\n");
+        for recommendation in &report.recommendations {
+            let critical = if recommendation.priority == Priority::Critical {
+                " crit"
+            } else {
+                ""
+            };
+            let _ = writeln!(
+                out,
+                "<li><span class=\"badge{critical}\">{}</span> <b>{}</b> — {}</li>",
+                recommendation.priority.label(),
+                escape_html(&recommendation.title),
+                escape_html(&recommendation.text)
+            );
+        }
+        out.push_str("</ol>\n");
+    }
+
+    out.push_str("<h2>Проверка требований</h2>\n");
+    for result in &report.results {
+        let (status_class, open) = match result.status {
+            MaterialStatus::Present => ("ok", ""),
+            MaterialStatus::Missing => ("bad", " open"),
+            MaterialStatus::Unclear => ("warn", " open"),
+        };
+        let priority_class = if result.priority == Priority::Critical {
+            " crit"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            out,
+            "<details class=\"item\"{open}>\n<summary><span class=\"title\">{}</span><span class=\"badge {status_class}\">{}</span><span class=\"badge{priority_class}\">{}</span></summary>\n<div class=\"body\">",
+            escape_html(&result.title),
+            result.status.label(),
+            result.priority.label()
+        );
+        let _ = writeln!(
+            out,
+            "<p><span class=\"k\">Требование</span>{}</p>",
+            escape_html(&result.requirement)
+        );
+        let _ = writeln!(
+            out,
+            "<p><span class=\"k\">Причина</span>{}</p>",
+            escape_html(&result.reason)
+        );
+        match &result.issue {
+            Some(issue) => {
+                let _ = writeln!(
+                    out,
+                    "<p><span class=\"k\">Обнаруженная проблема</span>{}</p>",
+                    escape_html(&issue.description)
+                );
+                let _ = writeln!(
+                    out,
+                    "<p><span class=\"k\">Последствия</span>{}</p>",
+                    escape_html(&issue.impact)
+                );
+            }
+            None => {
+                let _ = writeln!(
+                    out,
+                    "<p><span class=\"k\">Обнаруженная проблема</span>не обнаружена</p><p><span class=\"k\">Последствия</span>рисков не обнаружено</p>"
+                );
+            }
+        }
+        let _ = writeln!(
+            out,
+            "<p><span class=\"k\">Рекомендация</span>{}</p>",
+            escape_html(&result.recommendation.text)
+        );
+        out.push_str("<p><span class=\"k\">Подтверждение</span></p><ul>");
+        if result.evidence.is_empty() {
+            out.push_str("<li>—</li>");
+        } else {
+            for evidence in &result.evidence {
+                let _ = writeln!(out, "<li>{}</li>", escape_html(evidence));
+            }
+        }
+        out.push_str("</ul>");
+        let _ = writeln!(
+            out,
+            "<p class=\"muted\">ID: {} · Категория: {} · Обязателен: {} · Источник: {}</p>\n</div>\n</details>",
+            escape_html(&result.item_id),
+            escape_html(&result.category),
+            if result.required { "да" } else { "нет" },
+            escape_html(result.source.label())
+        );
+    }
+
+    let _ = writeln!(
+        out,
+        "<footer>Handover AI · схема отчёта {} · {}</footer>\n</main>\n</body>\n</html>\n",
+        escape_html(&report.schema_version),
+        escape_html(&report.disclaimer)
+    );
+    out
+}

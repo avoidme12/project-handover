@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Интеграция Handover AI с DeepSeek API (OpenAI-совместимый HTTP-интерфейс)"
+description = "Интеграция Handover AI с популярными AI-провайдерами (DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, xAI)"
 
 [dependencies]
 async-trait.workspace = true

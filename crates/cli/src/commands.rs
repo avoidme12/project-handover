@@ -1,14 +1,14 @@
 //! Команды CLI Handover AI. Вся бизнес-логика вызывается из `handover-core`.
 
 use crate::output::{
-    detect_format, format_checklist_markdown, format_checklist_text, render_report,
-    write_output_file, OutputFormat,
+    detect_format, format_checklist_html, format_checklist_markdown, format_checklist_text,
+    render_report, write_output_file, OutputFormat,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use handover_ai::DeepSeekClient;
+use handover_ai::ProviderKind;
 use handover_core::{
-    analyze, checklist, demo_project, format_percent, limits, AiError, AiProvider, AnalysisOptions,
+    analyze, checklist, demo_project, format_percent, limits, AiError, AnalysisOptions,
     AnalysisReport, ExampleKind, ModePreference, Project,
 };
 use std::path::{Path, PathBuf};
@@ -38,6 +38,8 @@ pub enum Command {
     Checklist(ChecklistArgs),
     /// Вывести демонстрационный проект (full, incomplete, unclear)
     Example(ExampleArgs),
+    /// Объяснить алгоритм статического анализа и формулу оценки
+    Explain,
 }
 
 #[derive(Args, Debug)]
@@ -45,20 +47,27 @@ pub struct AnalyzeArgs {
     /// JSON-файл с описанием проекта (name, description, materials)
     #[arg(long, value_name = "FILE")]
     pub input: PathBuf,
-    /// Файл для сохранения отчёта (.json, .md, .txt) или "-" для stdout
+    /// Файл для сохранения отчёта (.json, .md, .txt, .html) или "-" для stdout
     #[arg(long, value_name = "FILE")]
     pub output: Option<PathBuf>,
-    /// Формат вывода: text, markdown, json (по умолчанию — по расширению --output, иначе text)
+    /// Формат вывода: text, markdown, json, html (по умолчанию — по расширению --output, иначе text)
     #[arg(long, value_enum)]
     pub format: Option<OutputFormat>,
     /// Режим анализа: auto, deterministic, ai (по умолчанию — из настроек, иначе auto)
     #[arg(long, value_enum)]
     pub mode: Option<ModeArg>,
+    /// AI-провайдер: deepseek, openai, anthropic, gemini, openrouter, groq, mistral, xai
+    /// (по умолчанию — из настроек/окружения или первый с доступным ключом)
+    #[arg(long, value_enum)]
+    pub provider: Option<ProviderArg>,
+    /// Модель AI-провайдера (переопределяет модель из настроек/по умолчанию)
+    #[arg(long, value_name = "MODEL")]
+    pub model: Option<String>,
 }
 
 #[derive(Args, Debug)]
 pub struct ChecklistArgs {
-    /// Формат вывода: text, markdown, json
+    /// Формат вывода: text, markdown, json, html
     #[arg(long, value_enum, default_value = "text")]
     pub format: OutputFormat,
 }
@@ -76,15 +85,48 @@ pub struct ExampleArgs {
 /// Режим анализа в CLI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum ModeArg {
-    /// DeepSeek при наличии ключа, иначе детерминированный режим
+    /// AI-провайдер при наличии ключа, иначе детерминированный режим
     #[value(alias = "default")]
     Auto,
     /// Только детерминированная проверка, без сети
     #[value(alias = "offline", alias = "no-ai")]
     Deterministic,
-    /// DeepSeek AI; при недоступности — детерминированный резервный режим
+    /// AI-провайдер; при недоступности — детерминированный резервный режим
     #[value(alias = "deepseek")]
     Ai,
+}
+
+/// AI-провайдер в CLI (`--provider`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ProviderArg {
+    DeepSeek,
+    #[value(name = "openai", alias = "open-ai", alias = "chatgpt")]
+    OpenAi,
+    #[value(alias = "claude")]
+    Anthropic,
+    #[value(alias = "google")]
+    Gemini,
+    #[value(name = "openrouter", alias = "open-router")]
+    OpenRouter,
+    Groq,
+    Mistral,
+    #[value(alias = "x-ai", alias = "grok")]
+    Xai,
+}
+
+impl From<ProviderArg> for ProviderKind {
+    fn from(value: ProviderArg) -> Self {
+        match value {
+            ProviderArg::DeepSeek => ProviderKind::DeepSeek,
+            ProviderArg::OpenAi => ProviderKind::OpenAi,
+            ProviderArg::Anthropic => ProviderKind::Anthropic,
+            ProviderArg::Gemini => ProviderKind::Gemini,
+            ProviderArg::OpenRouter => ProviderKind::OpenRouter,
+            ProviderArg::Groq => ProviderKind::Groq,
+            ProviderArg::Mistral => ProviderKind::Mistral,
+            ProviderArg::Xai => ProviderKind::Xai,
+        }
+    }
 }
 
 /// Тип демонстрационного проекта.
@@ -111,6 +153,10 @@ pub async fn run(cli: Cli) -> Result<()> {
         Command::Analyze(args) => run_analyze(args).await,
         Command::Checklist(args) => run_checklist(args),
         Command::Example(args) => run_example(args),
+        Command::Explain => {
+            print!("{}", handover_core::explainer());
+            Ok(())
+        }
     }
 }
 
@@ -118,8 +164,9 @@ async fn run_analyze(args: AnalyzeArgs) -> Result<()> {
     let project = load_project(&args.input)?;
     let format = resolve_format(args.format, args.output.as_deref())?;
     let preference = resolve_preference(args.mode)?;
+    let provider = args.provider.map(ProviderKind::from);
 
-    let report = execute_analysis(&project, preference).await?;
+    let report = execute_analysis(&project, preference, provider, args.model.as_deref()).await?;
     let rendered = render_report(&report, format)?;
 
     let to_stdout = args
@@ -183,45 +230,52 @@ fn resolve_preference(explicit: Option<ModeArg>) -> Result<ModePreference> {
     }
 }
 
-async fn execute_analysis(project: &Project, preference: ModePreference) -> Result<AnalysisReport> {
+async fn execute_analysis(
+    project: &Project,
+    preference: ModePreference,
+    provider_override: Option<ProviderKind>,
+    model_override: Option<&str>,
+) -> Result<AnalysisReport> {
     let deterministic = || async {
         analyze(project, AnalysisOptions::deterministic(), None)
             .await
             .context("не удалось сформировать отчёт")
     };
+    let provider = handover_ai::resolve_provider(provider_override);
 
     match preference {
         ModePreference::Deterministic => deterministic().await,
-        ModePreference::Auto => match DeepSeekClient::from_env_or_store() {
-            Ok(client) => {
-                let provider: &dyn AiProvider = &client;
-                analyze(project, AnalysisOptions::with_ai(), Some(provider))
-                    .await
-                    .context("не удалось сформировать отчёт")
-            }
+        ModePreference::Auto => match handover_ai::create_client(provider_override, model_override)
+        {
+            Ok(client) => analyze(project, AnalysisOptions::with_ai(), Some(client.as_ref()))
+                .await
+                .context("не удалось сформировать отчёт"),
             Err(AiError::NotConfigured) => {
-                tracing::info!("DEEPSEEK_API_KEY не задан — используется детерминированный режим");
+                tracing::info!(
+                    provider = provider.id(),
+                    env = provider.env_var(),
+                    "API-ключ AI-провайдера не задан — используется детерминированный режим"
+                );
                 deterministic().await
             }
             Err(error) => {
                 tracing::warn!(
+                    provider = provider.id(),
                     error = %error,
-                    "не удалось настроить DeepSeek — используется детерминированный режим"
+                    "не удалось настроить AI-провайдера — используется детерминированный режим"
                 );
                 deterministic().await
             }
         },
-        ModePreference::Ai => match DeepSeekClient::from_env_or_store() {
-            Ok(client) => {
-                let provider: &dyn AiProvider = &client;
-                analyze(project, AnalysisOptions::with_ai(), Some(provider))
-                    .await
-                    .context("не удалось сформировать отчёт")
-            }
+        ModePreference::Ai => match handover_ai::create_client(provider_override, model_override) {
+            Ok(client) => analyze(project, AnalysisOptions::with_ai(), Some(client.as_ref()))
+                .await
+                .context("не удалось сформировать отчёт"),
             Err(error) => {
                 tracing::warn!(
+                    provider = provider.id(),
                     error = %error,
-                    "DeepSeek недоступен — формируется отчёт в резервном детерминированном режиме"
+                    "AI-провайдер недоступен — формируется отчёт в резервном детерминированном режиме"
                 );
                 analyze(project, AnalysisOptions::with_ai(), None)
                     .await
@@ -285,6 +339,7 @@ fn run_checklist(args: ChecklistArgs) -> Result<()> {
             json.push('\n');
             json
         }
+        OutputFormat::Html => format_checklist_html(items),
     };
     print!("{output}");
     Ok(())

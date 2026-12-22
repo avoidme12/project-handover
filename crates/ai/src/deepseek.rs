@@ -1,16 +1,21 @@
-//! Клиент DeepSeek API (OpenAI-совместимый `/chat/completions`).
+//! Клиент OpenAI-совместимых AI-провайдеров (`POST /chat/completions`):
+//! DeepSeek, OpenAI, Google Gemini, OpenRouter, Groq, Mistral AI, xAI.
 //!
 //! Особенности:
 //! * API-ключ хранится только в памяти клиента, не сериализуется и
 //!   маскируется в `Debug`;
+//! * базовый URL проверяется (только https или loopback http), редиректы
+//!   отключены, тела ответов читаются потоково с лимитом;
 //! * тайм-аут запроса и соединительный тайм-аут настраиваются;
 //! * временные ошибки (сеть, тайм-аут, HTTP 408/429/5xx) повторяются с
-//!   экспоненциальной задержкой, количество попыток ограничено;
+//!   экспоненциальной задержкой (с учётом `Retry-After`), количество попыток
+//!   ограничено;
 //! * ошибки клиента (400/401/403/404) и некорректный JSON не повторяются;
 //! * ответ модели разбирается в строгий JSON-контракт
 //!   [`handover_core::models::AiResponsePayload`].
 
 use crate::prompt::{build_chat_messages, parse_ai_payload, ChatMessage};
+use crate::provider::ProviderKind;
 use async_trait::async_trait;
 use handover_core::ai::{AiError, AiProvider};
 use handover_core::models::{AiAnalysisInput, AiProviderResponse};
@@ -19,9 +24,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::Duration;
 
-/// Базовый URL DeepSeek API по умолчанию.
+/// Базовый URL DeepSeek API по умолчанию (для обратной совместимости).
 pub const DEFAULT_BASE_URL: &str = "https://api.deepseek.com";
-/// Модель DeepSeek по умолчанию.
+/// Модель DeepSeek по умолчанию (для обратной совместимости).
 pub const DEFAULT_MODEL: &str = "deepseek-chat";
 /// Тайм-аут запроса по умолчанию (секунды).
 pub const DEFAULT_TIMEOUT_SECS: u64 = 60;
@@ -30,22 +35,25 @@ pub const DEFAULT_MAX_RETRIES: u32 = 2;
 /// Базовая задержка перед повтором (миллисекунды).
 pub const DEFAULT_RETRY_BASE_MS: u64 = 500;
 
-const MAX_ERROR_BODY_CHARS: usize = 300;
-const MAX_ERROR_BODY_BYTES: usize = 8 * 1024;
-const MAX_RESPONSE_BODY_BYTES: usize = 512 * 1024;
-const MAX_MODEL_NAME_CHARS: usize = 100;
-const MAX_RETRIES_LIMIT: u32 = 5;
-const MAX_TIMEOUT_SECS: u64 = 600;
-const MAX_RETRY_AFTER_SECS: u64 = 30;
+pub(crate) const MAX_ERROR_BODY_CHARS: usize = 300;
+pub(crate) const MAX_ERROR_BODY_BYTES: usize = 8 * 1024;
+pub(crate) const MAX_RESPONSE_BODY_BYTES: usize = 512 * 1024;
+pub(crate) const MAX_MODEL_NAME_CHARS: usize = 100;
+pub(crate) const MAX_RETRIES_LIMIT: u32 = 5;
+pub(crate) const MAX_TIMEOUT_SECS: u64 = 600;
+pub(crate) const MAX_RETRY_AFTER_SECS: u64 = 30;
 
-/// Конфигурация DeepSeek. API-ключ не выводится в `Debug` и не имеет
-/// публичного геттера.
+/// Конфигурация OpenAI-совместимого AI-провайдера.
+///
+/// API-ключ не выводится в `Debug` и не имеет публичного геттера.
 #[derive(Clone)]
-pub struct DeepSeekConfig {
+pub struct OpenAiCompatConfig {
     api_key: String,
-    /// Базовый URL (например, `https://api.deepseek.com`).
+    /// Выбранный AI-провайдер.
+    pub provider: ProviderKind,
+    /// Базовый URL (например, `https://api.openai.com/v1`).
     pub base_url: String,
-    /// Модель (например, `deepseek-chat`).
+    /// Модель (например, `gpt-4o-mini`).
     pub model: String,
     /// Тайм-аут одного HTTP-запроса.
     pub timeout: Duration,
@@ -59,10 +67,14 @@ pub struct DeepSeekConfig {
     pub max_tokens: u32,
 }
 
-impl fmt::Debug for DeepSeekConfig {
+/// Устаревшее имя конфигурации (DeepSeek — частный случай).
+pub type DeepSeekConfig = OpenAiCompatConfig;
+
+impl fmt::Debug for OpenAiCompatConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DeepSeekConfig")
+        f.debug_struct("OpenAiCompatConfig")
             .field("api_key", &"<redacted>")
+            .field("provider", &self.provider.id())
             .field("base_url", &self.base_url)
             .field("model", &self.model)
             .field("timeout", &self.timeout)
@@ -74,13 +86,62 @@ impl fmt::Debug for DeepSeekConfig {
     }
 }
 
-impl DeepSeekConfig {
-    /// Создать конфигурацию с параметрами по умолчанию.
+pub(crate) fn env_non_empty(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+pub(crate) fn env_timeout(name: &str) -> Result<Option<Duration>, AiError> {
+    match env_non_empty(name) {
+        None => Ok(None),
+        Some(value) => {
+            let seconds: u64 = value
+                .parse()
+                .map_err(|_| AiError::Config(format!("{name} должен быть целым числом секунд")))?;
+            if seconds == 0 || seconds > MAX_TIMEOUT_SECS {
+                return Err(AiError::Config(format!(
+                    "{name} должен быть в диапазоне 1..={MAX_TIMEOUT_SECS}"
+                )));
+            }
+            Ok(Some(Duration::from_secs(seconds)))
+        }
+    }
+}
+
+pub(crate) fn env_max_retries(name: &str) -> Result<Option<u32>, AiError> {
+    match env_non_empty(name) {
+        None => Ok(None),
+        Some(value) => {
+            let retries: u32 = value
+                .parse()
+                .map_err(|_| AiError::Config(format!("{name} должен быть целым числом")))?;
+            if retries > MAX_RETRIES_LIMIT {
+                return Err(AiError::Config(format!(
+                    "{name} должен быть в диапазоне 0..={MAX_RETRIES_LIMIT}"
+                )));
+            }
+            Ok(Some(retries))
+        }
+    }
+}
+
+impl OpenAiCompatConfig {
+    /// Создать конфигурацию DeepSeek с параметрами по умолчанию
+    /// (совместимо с прежним API).
     pub fn new(api_key: impl Into<String>) -> Self {
+        Self::for_provider(ProviderKind::DeepSeek, api_key)
+    }
+
+    /// Создать конфигурацию для выбранного провайдера с его базовым URL и
+    /// моделью по умолчанию.
+    pub fn for_provider(provider: ProviderKind, api_key: impl Into<String>) -> Self {
         Self {
             api_key: api_key.into().trim().to_string(),
-            base_url: DEFAULT_BASE_URL.to_string(),
-            model: DEFAULT_MODEL.to_string(),
+            provider,
+            base_url: provider.default_base_url().to_string(),
+            model: provider.default_model().to_string(),
             timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
             max_retries: DEFAULT_MAX_RETRIES,
             retry_base_delay: Duration::from_millis(DEFAULT_RETRY_BASE_MS),
@@ -89,27 +150,41 @@ impl DeepSeekConfig {
         }
     }
 
-    /// Прочитать конфигурацию только из переменных окружения:
-    /// `DEEPSEEK_API_KEY` (обязательно), `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`,
-    /// `DEEPSEEK_TIMEOUT_SECS`, `DEEPSEEK_MAX_RETRIES`.
+    /// Прочитать конфигурацию DeepSeek из переменных окружения (без
+    /// локального хранилища ключа).
     pub fn from_env() -> Result<Self, AiError> {
-        Self::from_sources(crate::env_api_key(), None)
+        Self::from_provider(ProviderKind::DeepSeek, None)
     }
 
-    /// Прочитать конфигурацию с использованием локального хранилища ключа:
-    /// ключ берётся из `DEEPSEEK_API_KEY`, а если переменной нет — из
-    /// `credentials.json` (сохранённого через настройки Desktop).
-    /// Переменная окружения имеет приоритет. Остальные параметры читаются
-    /// из переменных окружения.
+    /// Прочитать конфигурацию DeepSeek с использованием локального хранилища
+    /// ключа (устаревшее имя; эквивалентно `from_provider(DeepSeek, None)`).
     pub fn from_env_or_store() -> Result<Self, AiError> {
-        let env_key = crate::env_api_key();
+        Self::from_provider(ProviderKind::DeepSeek, None)
+    }
+
+    /// Собрать конфигурацию провайдера из окружения, локального хранилища
+    /// ключей и настроек пользователя.
+    ///
+    /// Ключ: переменная окружения провайдера → `credentials.json`.
+    /// Модель: `model_override` → `HANDOVER_AI_MODEL` → `DEEPSEEK_MODEL`
+    /// (только DeepSeek) → `settings.json::ai_models` → модель по умолчанию.
+    /// Base URL: `HANDOVER_AI_BASE_URL` → `DEEPSEEK_BASE_URL` (DeepSeek) →
+    /// значение провайдера по умолчанию.
+    /// Тайм-аут/повторы: `HANDOVER_AI_TIMEOUT_SECS`/`HANDOVER_AI_MAX_RETRIES`
+    /// → `DEEPSEEK_*` (DeepSeek) → значения по умолчанию.
+    pub fn from_provider(
+        provider: ProviderKind,
+        model_override: Option<String>,
+    ) -> Result<Self, AiError> {
+        let env_key = crate::env_api_key_for(provider);
         let stored_key = if env_key.is_none() {
-            match handover_platform::load_stored_api_key() {
+            match handover_platform::load_stored_api_key_for(provider.id()) {
                 Ok(key) => key,
                 Err(error) => {
                     tracing::warn!(
+                        provider = provider.id(),
                         error = %error,
-                        "не удалось прочитать сохранённый локальный API-ключ DeepSeek"
+                        "не удалось прочитать сохранённый локальный API-ключ"
                     );
                     None
                 }
@@ -117,62 +192,72 @@ impl DeepSeekConfig {
         } else {
             None
         };
-        Self::from_sources(env_key, stored_key)
+        Self::from_provider_sources(provider, env_key, stored_key, model_override)
     }
 
-    /// Собрать конфигурацию из ключа окружения или сохранённого ключа
-    /// с применением остальных переменных окружения.
+    /// Устаревшая обёртка для тестов: ключи DeepSeek из окружения/хранилища.
+    #[cfg(test)]
     fn from_sources(env_key: Option<String>, stored_key: Option<String>) -> Result<Self, AiError> {
-        let key = env_key
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-            .or_else(|| {
-                stored_key
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| !value.is_empty())
-            })
-            .ok_or(AiError::NotConfigured)?;
-        let mut config = Self::new(key);
+        Self::from_provider_sources(ProviderKind::DeepSeek, env_key, stored_key, None)
+    }
 
-        if let Ok(value) = std::env::var("DEEPSEEK_BASE_URL") {
-            let value = value.trim();
-            if !value.is_empty() {
+    fn from_provider_sources(
+        provider: ProviderKind,
+        env_key: Option<String>,
+        stored_key: Option<String>,
+        model_override: Option<String>,
+    ) -> Result<Self, AiError> {
+        let clean = |value: Option<String>| {
+            value
+                .map(|text| text.trim().to_string())
+                .filter(|text| !text.is_empty())
+        };
+        let key = clean(env_key)
+            .or_else(|| clean(stored_key))
+            .ok_or(AiError::NotConfigured)?;
+        let mut config = Self::for_provider(provider, key);
+
+        let explicit_model = clean(model_override)
+            .or_else(|| env_non_empty("HANDOVER_AI_MODEL"))
+            .or_else(|| {
+                if provider == ProviderKind::DeepSeek {
+                    env_non_empty("DEEPSEEK_MODEL")
+                } else {
+                    None
+                }
+            });
+        if let Some(model) = explicit_model {
+            config.model = model;
+        } else if let Ok(settings) = handover_platform::load_settings() {
+            if let Some(model) = settings
+                .ai_models
+                .get(provider.id())
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+            {
+                config.model = model;
+            }
+        }
+
+        if let Some(value) = env_non_empty("HANDOVER_AI_BASE_URL") {
+            config.base_url = value.trim_end_matches('/').to_string();
+        } else if provider == ProviderKind::DeepSeek {
+            if let Some(value) = env_non_empty("DEEPSEEK_BASE_URL") {
                 config.base_url = value.trim_end_matches('/').to_string();
             }
         }
-        if let Ok(value) = std::env::var("DEEPSEEK_MODEL") {
-            let value = value.trim();
-            if !value.is_empty() {
-                config.model = value.to_string();
+
+        if let Some(timeout) = env_timeout("HANDOVER_AI_TIMEOUT_SECS")? {
+            config.timeout = timeout;
+        } else if provider == ProviderKind::DeepSeek {
+            if let Some(timeout) = env_timeout("DEEPSEEK_TIMEOUT_SECS")? {
+                config.timeout = timeout;
             }
         }
-        if let Ok(value) = std::env::var("DEEPSEEK_TIMEOUT_SECS") {
-            let value = value.trim();
-            if !value.is_empty() {
-                let seconds: u64 = value.parse().map_err(|_| {
-                    AiError::Config(
-                        "DEEPSEEK_TIMEOUT_SECS должен быть целым числом секунд".to_string(),
-                    )
-                })?;
-                if seconds == 0 || seconds > MAX_TIMEOUT_SECS {
-                    return Err(AiError::Config(format!(
-                        "DEEPSEEK_TIMEOUT_SECS должен быть в диапазоне 1..={MAX_TIMEOUT_SECS}"
-                    )));
-                }
-                config.timeout = Duration::from_secs(seconds);
-            }
-        }
-        if let Ok(value) = std::env::var("DEEPSEEK_MAX_RETRIES") {
-            let value = value.trim();
-            if !value.is_empty() {
-                let retries: u32 = value.parse().map_err(|_| {
-                    AiError::Config("DEEPSEEK_MAX_RETRIES должен быть целым числом".to_string())
-                })?;
-                if retries > MAX_RETRIES_LIMIT {
-                    return Err(AiError::Config(format!(
-                        "DEEPSEEK_MAX_RETRIES должен быть в диапазоне 0..={MAX_RETRIES_LIMIT}"
-                    )));
-                }
+        if let Some(retries) = env_max_retries("HANDOVER_AI_MAX_RETRIES")? {
+            config.max_retries = retries;
+        } else if provider == ProviderKind::DeepSeek {
+            if let Some(retries) = env_max_retries("DEEPSEEK_MAX_RETRIES")? {
                 config.max_retries = retries;
             }
         }
@@ -215,24 +300,27 @@ impl DeepSeekConfig {
     }
 }
 
-/// Клиент DeepSeek, реализующий [`AiProvider`].
+/// Клиент OpenAI-совместимого AI-провайдера, реализующий [`AiProvider`].
 #[derive(Clone)]
-pub struct DeepSeekClient {
-    config: DeepSeekConfig,
+pub struct OpenAiCompatClient {
+    config: OpenAiCompatConfig,
     http: reqwest::Client,
 }
 
-impl fmt::Debug for DeepSeekClient {
+/// Устаревшее имя клиента (DeepSeek — частный случай OpenAI-совместимого).
+pub type DeepSeekClient = OpenAiCompatClient;
+
+impl fmt::Debug for OpenAiCompatClient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DeepSeekClient")
+        f.debug_struct("OpenAiCompatClient")
             .field("config", &self.config)
             .finish_non_exhaustive()
     }
 }
 
-impl DeepSeekClient {
+impl OpenAiCompatClient {
     /// Создать клиент и проверить конфигурацию. Сетевые запросы не выполняются.
-    pub fn new(config: DeepSeekConfig) -> Result<Self, AiError> {
+    pub fn new(config: OpenAiCompatConfig) -> Result<Self, AiError> {
         let key = config.api_key.trim();
         if key.is_empty() {
             return Err(AiError::NotConfigured);
@@ -241,9 +329,10 @@ impl DeepSeekClient {
             .chars()
             .any(|ch| ch.is_whitespace() || !ch.is_ascii_graphic())
         {
-            return Err(AiError::Config(
-                "DEEPSEEK_API_KEY содержит недопустимые символы".to_string(),
-            ));
+            return Err(AiError::Config(format!(
+                "API-ключ {} содержит недопустимые символы",
+                config.provider.env_var()
+            )));
         }
         if config.timeout.is_zero() {
             return Err(AiError::Config(
@@ -269,16 +358,19 @@ impl DeepSeekClient {
 
     /// Создать клиент по переменным окружения (без локального хранилища ключа).
     pub fn from_env() -> Result<Self, AiError> {
-        Self::new(DeepSeekConfig::from_env()?)
+        Self::new(OpenAiCompatConfig::from_env()?)
     }
 
     /// Создать клиент: ключ из окружения или локального хранилища.
     pub fn from_env_or_store() -> Result<Self, AiError> {
-        Self::new(DeepSeekConfig::from_env_or_store()?)
+        Self::new(OpenAiCompatConfig::from_provider(
+            ProviderKind::DeepSeek,
+            None,
+        )?)
     }
 
     /// Конфигурация клиента (без доступа к API-ключу).
-    pub fn config(&self) -> &DeepSeekConfig {
+    pub fn config(&self) -> &OpenAiCompatConfig {
         &self.config
     }
 
@@ -377,7 +469,7 @@ impl DeepSeekClient {
         })?;
         let payload = parse_ai_payload(&content).map_err(AttemptError::Fatal)?;
         Ok(AiProviderResponse {
-            provider: "deepseek".to_string(),
+            provider: self.config.provider.id().to_string(),
             model,
             payload,
         })
@@ -416,9 +508,9 @@ impl DeepSeekClient {
 }
 
 #[async_trait]
-impl AiProvider for DeepSeekClient {
+impl AiProvider for OpenAiCompatClient {
     fn provider_name(&self) -> &str {
-        "deepseek"
+        self.config.provider.id()
     }
 
     fn model_name(&self) -> &str {
@@ -442,7 +534,7 @@ impl AiProvider for DeepSeekClient {
 }
 
 #[derive(Debug)]
-enum AttemptError {
+pub(crate) enum AttemptError {
     Retryable {
         error: AiError,
         retry_after: Option<Duration>,
@@ -455,7 +547,7 @@ enum AttemptError {
 /// Возвращает `(данные, truncated)`: если поток больше лимита, чтение
 /// немедленно прекращается, а `truncated` равно `true`. Память ограничена
 /// `limit` независимо от заголовка `Content-Length` и длины потока.
-async fn read_body_limited(
+pub(crate) async fn read_body_limited(
     response: &mut reqwest::Response,
     limit: usize,
 ) -> Result<(Vec<u8>, bool), reqwest::Error> {
@@ -473,7 +565,7 @@ async fn read_body_limited(
 
 /// Разобрать `Retry-After` (только целые секунды; HTTP-дата игнорируется).
 /// Значение ограничено сверху `MAX_RETRY_AFTER_SECS`.
-fn retry_after_delay(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
+pub(crate) fn retry_after_delay(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
     let value = headers
         .get(reqwest::header::RETRY_AFTER)?
         .to_str()
@@ -486,18 +578,21 @@ fn retry_after_delay(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
 /// Проверить базовый URL API: только `https`, либо `http` строго к
 /// `localhost`/loopback-адресу (для локальных тестов и прокси). Логин,
 /// пароль, query и fragment в URL запрещены.
-fn validate_base_url(base_url: &str) -> Result<String, AiError> {
+pub(crate) fn validate_base_url(base_url: &str) -> Result<String, AiError> {
     let trimmed = base_url.trim().trim_end_matches('/');
     if trimmed.is_empty() {
-        return Err(AiError::Config("не задан базовый URL DeepSeek".to_string()));
+        return Err(AiError::Config(
+            "не задан базовый URL AI-провайдера".to_string(),
+        ));
     }
-    let url = reqwest::Url::parse(trimmed)
-        .map_err(|error| AiError::Config(format!("некорректный базовый URL DeepSeek: {error}")))?;
+    let url = reqwest::Url::parse(trimmed).map_err(|error| {
+        AiError::Config(format!("некорректный базовый URL AI-провайдера: {error}"))
+    })?;
     match url.scheme() {
         "https" => {}
         "http" => {
             let host = url.host_str().ok_or_else(|| {
-                AiError::Config("в базовом URL DeepSeek не указан хост".to_string())
+                AiError::Config("в базовом URL AI-провайдера не указан хост".to_string())
             })?;
             let host_without_brackets = host.trim_start_matches('[').trim_end_matches(']');
             let loopback = host.eq_ignore_ascii_case("localhost")
@@ -507,25 +602,26 @@ fn validate_base_url(base_url: &str) -> Result<String, AiError> {
                     .unwrap_or(false);
             if !loopback {
                 return Err(AiError::Config(
-                    "DEEPSEEK_BASE_URL должен использовать https (http допускается только для localhost или loopback-адреса)"
+                    "базовый URL AI-провайдера должен использовать https (http допускается только для localhost или loopback-адреса)"
                         .to_string(),
                 ));
             }
         }
         other => {
             return Err(AiError::Config(format!(
-                "DEEPSEEK_BASE_URL использует неподдерживаемую схему «{other}»: нужен https"
+                "базовый URL AI-провайдера использует неподдерживаемую схему «{other}»: нужен https"
             )));
         }
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(AiError::Config(
-            "DEEPSEEK_BASE_URL не должен содержать логин или пароль".to_string(),
+            "базовый URL AI-провайдера не должен содержать логин или пароль".to_string(),
         ));
     }
     if url.query().is_some() || url.fragment().is_some() {
         return Err(AiError::Config(
-            "DEEPSEEK_BASE_URL не должен содержать query-параметры или fragment".to_string(),
+            "базовый URL AI-провайдера не должен содержать query-параметры или fragment"
+                .to_string(),
         ));
     }
     Ok(trimmed.to_string())
@@ -533,7 +629,7 @@ fn validate_base_url(base_url: &str) -> Result<String, AiError> {
 
 /// Нормализовать имя модели из ответа API: обрезать пробелы, пустое значение
 /// заменить на модель из конфигурации, длину ограничить 100 символами.
-fn sanitize_model_name(model: Option<String>, fallback: &str) -> String {
+pub(crate) fn sanitize_model_name(model: Option<String>, fallback: &str) -> String {
     let value = model
         .map(|name| name.trim().to_string())
         .filter(|name| !name.is_empty())
@@ -582,13 +678,13 @@ struct ChatChoiceMessage {
     content: Option<String>,
 }
 
-fn is_retryable_status(status: StatusCode) -> bool {
+pub(crate) fn is_retryable_status(status: StatusCode) -> bool {
     status == StatusCode::REQUEST_TIMEOUT
         || status == StatusCode::TOO_MANY_REQUESTS
         || status.is_server_error()
 }
 
-fn map_transport_error(error: &reqwest::Error) -> AiError {
+pub(crate) fn map_transport_error(error: &reqwest::Error) -> AiError {
     if error.is_timeout() {
         AiError::Timeout
     } else if error.is_connect() {
@@ -598,7 +694,7 @@ fn map_transport_error(error: &reqwest::Error) -> AiError {
     }
 }
 
-fn truncate_chars(text: &str, max_chars: usize) -> String {
+pub(crate) fn truncate_chars(text: &str, max_chars: usize) -> String {
     let mut chars = text.chars();
     let mut out: String = chars.by_ref().take(max_chars).collect();
     if chars.next().is_some() {
@@ -1111,6 +1207,23 @@ mod tests {
             HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
         );
         assert_eq!(retry_after_delay(&headers), None);
+    }
+
+    #[tokio::test]
+    async fn openai_compatible_provider_reports_its_own_id() {
+        let server = MockServer::spawn(vec![(200, chat_response(&payload_json()))]);
+        let config = OpenAiCompatConfig::for_provider(ProviderKind::OpenAi, "sk-openai-key")
+            .with_base_url(server.url())
+            .with_timeout(Duration::from_secs(5))
+            .with_max_retries(0);
+        let client = OpenAiCompatClient::new(config).expect("client");
+        assert_eq!(client.provider_name(), "openai");
+        let response = client.assess(&sample_input()).await.expect("response");
+        assert_eq!(response.provider, "openai");
+        assert_eq!(response.payload.items.len(), 1);
+        let requests = server.finish();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].starts_with("POST /chat/completions HTTP/1.1"));
     }
 
     #[test]

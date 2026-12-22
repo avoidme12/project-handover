@@ -16,6 +16,7 @@ pub mod windows;
 
 use handover_core::models::ModePreference;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -43,43 +44,160 @@ pub struct AppSettings {
     /// Режим анализа по умолчанию.
     #[serde(default)]
     pub default_mode: ModePreference,
+    /// Выбранный AI-провайдер (идентификатор, например `deepseek`, `openai`).
+    /// `None` — автоопределение по доступному ключу.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_provider: Option<String>,
+    /// Модель для каждого провайдера (идентификатор провайдера → имя модели).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ai_models: BTreeMap<String, String>,
 }
 
-/// Сохранённые учётные данные AI-провайдера.
+/// Сохранённые учётные данные AI-провайдеров.
 ///
-/// `Debug` маскирует ключ, чтобы он случайно не попал в логи. Сериализация
-/// используется только для записи локального файла `credentials.json`.
+/// `keys` — ключи по идентификатору провайдера (`deepseek`, `openai`, …).
+/// Поле `api_key` — устаревший формат (один ключ DeepSeek), поддерживается
+/// для обратной совместимости со старыми `credentials.json`.
+///
+/// `Debug` маскирует все ключи, чтобы они случайно не попали в логи.
+/// Сериализация используется только для записи локального файла.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct StoredCredentials {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     api_key: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    keys: BTreeMap<String, String>,
 }
 
 impl StoredCredentials {
-    /// Создать учётные данные (ключ обрезается по краям).
+    /// Создать учётные данные DeepSeek в устаревшем формате (ключ обрезается
+    /// по краям). Для новых ключей используйте [`StoredCredentials::set_key`].
     pub fn new(api_key: impl Into<String>) -> Self {
         Self {
             api_key: api_key.into().trim().to_string(),
+            keys: BTreeMap::new(),
         }
     }
 
-    /// Сохранённый ключ (для внутреннего использования).
+    /// Устаревший ключ DeepSeek (для внутреннего использования и тестов).
     pub fn api_key(&self) -> &str {
         &self.api_key
     }
 
+    /// Ключ для провайдера `provider` (с учётом старого формата DeepSeek).
+    pub fn key_for(&self, provider: &str) -> Option<&str> {
+        let id = provider.trim();
+        if let Some(key) = self.keys.get(id) {
+            let key = key.trim();
+            if !key.is_empty() {
+                return Some(key);
+            }
+        }
+        if id == "deepseek" {
+            let key = self.api_key.trim();
+            if !key.is_empty() {
+                return Some(key);
+            }
+        }
+        None
+    }
+
+    /// Сохранить ключ провайдера в памяти (с валидацией).
+    pub fn set_key(&mut self, provider: &str, api_key: &str) -> Result<(), PlatformError> {
+        let provider = validate_provider_id(provider)?;
+        let key = validate_api_key(api_key)?;
+        self.keys.insert(provider.to_string(), key.to_string());
+        if provider == "deepseek" {
+            // Переносим старый формат в новый, чтобы не хранить ключ дважды.
+            self.api_key.clear();
+        }
+        Ok(())
+    }
+
+    /// Удалить ключ провайдера из памяти. Возвращает `true`, если ключ был.
+    pub fn remove_key(&mut self, provider: &str) -> bool {
+        let id = provider.trim();
+        let mut removed = self.keys.remove(id).is_some();
+        if id == "deepseek" && !self.api_key.is_empty() {
+            self.api_key.clear();
+            removed = true;
+        }
+        removed
+    }
+
     /// Пусты ли учётные данные.
     pub fn is_empty(&self) -> bool {
-        self.api_key.trim().is_empty()
+        self.api_key.trim().is_empty() && self.keys.values().all(|key| key.trim().is_empty())
+    }
+
+    /// Идентификаторы провайдеров, для которых сохранён непустой ключ.
+    pub fn provider_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .keys
+            .iter()
+            .filter(|(_, key)| !key.trim().is_empty())
+            .map(|(provider, _)| provider.clone())
+            .collect();
+        if !self.api_key.trim().is_empty() && !ids.iter().any(|id| id == "deepseek") {
+            ids.push("deepseek".to_string());
+        }
+        ids.sort();
+        ids
     }
 }
 
 impl fmt::Debug for StoredCredentials {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StoredCredentials")
-            .field("api_key", &"<redacted>")
+            .field(
+                "api_key",
+                &if self.api_key.trim().is_empty() {
+                    "<empty>"
+                } else {
+                    "<redacted>"
+                },
+            )
+            .field("keys", &format!("<{} redacted>", self.keys.len()))
             .finish()
     }
+}
+
+fn validate_provider_id(provider: &str) -> Result<&str, PlatformError> {
+    let id = provider.trim();
+    if id.is_empty() || id.chars().count() > 64 {
+        return Err(PlatformError::InvalidInput(
+            "идентификатор AI-провайдера должен быть непустым (до 64 символов)".to_string(),
+        ));
+    }
+    if !id
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+    {
+        return Err(PlatformError::InvalidInput(
+            "идентификатор AI-провайдера может содержать только латиницу, цифры, _ и -".to_string(),
+        ));
+    }
+    Ok(id)
+}
+
+fn validate_api_key(api_key: &str) -> Result<&str, PlatformError> {
+    let key = api_key.trim();
+    if key.is_empty() {
+        return Err(PlatformError::InvalidInput(
+            "API-ключ не может быть пустым".to_string(),
+        ));
+    }
+    if key.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+        return Err(PlatformError::InvalidInput(
+            "API-ключ не должен содержать пробелы и управляющие символы".to_string(),
+        ));
+    }
+    if key.chars().count() > 4096 {
+        return Err(PlatformError::InvalidInput(
+            "API-ключ слишком длинный".to_string(),
+        ));
+    }
+    Ok(key)
 }
 
 /// Ошибка платформенного слоя.
@@ -185,77 +303,135 @@ pub fn save_settings_to(path: &Path, settings: &AppSettings) -> Result<(), Platf
     Ok(())
 }
 
-/// Загрузить сохранённый локально API-ключ (если он есть).
+/// Загрузить все сохранённые учётные данные из файла по умолчанию.
 ///
-/// Отсутствующий или пустой файл — `Ok(None)`. Некорректный файл — ошибка.
-pub fn load_stored_api_key() -> Result<Option<String>, PlatformError> {
-    load_stored_api_key_from(&credentials_file())
+/// Отсутствующий или пустой файл — пустые учётные данные (не ошибка).
+pub fn load_credentials() -> Result<StoredCredentials, PlatformError> {
+    load_credentials_from(&credentials_file())
 }
 
-/// Загрузить сохранённый API-ключ из указанного файла.
-pub fn load_stored_api_key_from(path: &Path) -> Result<Option<String>, PlatformError> {
+/// Загрузить учётные данные из указанного файла.
+pub fn load_credentials_from(path: &Path) -> Result<StoredCredentials, PlatformError> {
     if !path.exists() {
-        return Ok(None);
+        return Ok(StoredCredentials::default());
     }
     let text = std::fs::read_to_string(path)?;
     if text.trim().is_empty() {
-        return Ok(None);
+        return Ok(StoredCredentials::default());
     }
-    let credentials: StoredCredentials = serde_json::from_str(&text)?;
-    let key = credentials.api_key.trim();
-    if key.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(key.to_string()))
-    }
+    Ok(serde_json::from_str(&text)?)
 }
 
-/// Сохранить API-ключ локально в файл по умолчанию.
-///
-/// На Unix файл создаётся с правами `0600` (только владелец) и заменяется
-/// атомарно через временный файл. Ключ не должен быть пустым и не может
-/// содержать пробелы/управляющие символы.
-pub fn save_stored_api_key(api_key: &str) -> Result<PathBuf, PlatformError> {
+/// Сохранить учётные данные в файл по умолчанию (атомарно, `0600` на Unix).
+pub fn save_credentials(credentials: &StoredCredentials) -> Result<PathBuf, PlatformError> {
     let path = credentials_file();
-    save_stored_api_key_to(&path, api_key)?;
+    save_credentials_to(&path, credentials)?;
     Ok(path)
 }
 
-/// Сохранить API-ключ в указанный файл (см. [`save_stored_api_key`]).
-pub fn save_stored_api_key_to(path: &Path, api_key: &str) -> Result<(), PlatformError> {
-    let key = api_key.trim();
-    if key.is_empty() {
-        return Err(PlatformError::InvalidInput(
-            "API-ключ не может быть пустым".to_string(),
-        ));
-    }
-    if key.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
-        return Err(PlatformError::InvalidInput(
-            "API-ключ не должен содержать пробелы и управляющие символы".to_string(),
-        ));
-    }
+/// Сохранить учётные данные в указанный файл.
+pub fn save_credentials_to(
+    path: &Path,
+    credentials: &StoredCredentials,
+) -> Result<(), PlatformError> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;
         }
     }
-    let mut content = serde_json::to_string_pretty(&StoredCredentials::new(key))?;
+    let mut content = serde_json::to_string_pretty(credentials)?;
     content.push('\n');
     write_private_file(path, &content)
 }
 
-/// Удалить сохранённый локально API-ключ. Возвращает `true`, если файл был.
-pub fn delete_stored_api_key() -> Result<bool, PlatformError> {
-    delete_stored_api_key_at(&credentials_file())
+/// Загрузить сохранённый локально ключ указанного провайдера.
+///
+/// Отсутствующий файл или ключ — `Ok(None)`. Некорректный файл — ошибка.
+pub fn load_stored_api_key_for(provider: &str) -> Result<Option<String>, PlatformError> {
+    load_stored_api_key_for_from(&credentials_file(), provider)
 }
 
-/// Удалить сохранённый API-ключ по указанному пути.
-pub fn delete_stored_api_key_at(path: &Path) -> Result<bool, PlatformError> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error.into()),
+/// Загрузить ключ провайдера из указанного файла.
+pub fn load_stored_api_key_for_from(
+    path: &Path,
+    provider: &str,
+) -> Result<Option<String>, PlatformError> {
+    let credentials = load_credentials_from(path)?;
+    Ok(credentials.key_for(provider).map(|key| key.to_string()))
+}
+
+/// Устаревший алиас: ключ DeepSeek.
+pub fn load_stored_api_key() -> Result<Option<String>, PlatformError> {
+    load_stored_api_key_for("deepseek")
+}
+
+/// Устаревший алиас: ключ DeepSeek из указанного файла.
+pub fn load_stored_api_key_from(path: &Path) -> Result<Option<String>, PlatformError> {
+    load_stored_api_key_for_from(path, "deepseek")
+}
+
+/// Сохранить ключ провайдера локально в файл по умолчанию.
+///
+/// На Unix файл создаётся с правами `0600` (только владелец) и заменяется
+/// атомарно через временный файл. Ключи других провайдеров сохраняются.
+pub fn save_stored_api_key_for(provider: &str, api_key: &str) -> Result<PathBuf, PlatformError> {
+    let path = credentials_file();
+    save_stored_api_key_for_to(&path, provider, api_key)?;
+    Ok(path)
+}
+
+/// Сохранить ключ провайдера в указанный файл.
+pub fn save_stored_api_key_for_to(
+    path: &Path,
+    provider: &str,
+    api_key: &str,
+) -> Result<(), PlatformError> {
+    let mut credentials = load_credentials_from(path)?;
+    credentials.set_key(provider, api_key)?;
+    save_credentials_to(path, &credentials)
+}
+
+/// Устаревший алиас: сохранить ключ DeepSeek.
+pub fn save_stored_api_key(api_key: &str) -> Result<PathBuf, PlatformError> {
+    save_stored_api_key_for("deepseek", api_key)
+}
+
+/// Устаревший алиас: сохранить ключ DeepSeek в указанный файл.
+pub fn save_stored_api_key_to(path: &Path, api_key: &str) -> Result<(), PlatformError> {
+    save_stored_api_key_for_to(path, "deepseek", api_key)
+}
+
+/// Удалить сохранённый ключ провайдера. Возвращает `true`, если ключ был.
+pub fn delete_stored_api_key_for(provider: &str) -> Result<bool, PlatformError> {
+    delete_stored_api_key_for_at(&credentials_file(), provider)
+}
+
+/// Удалить сохранённый ключ провайдера в указанном файле.
+pub fn delete_stored_api_key_for_at(path: &Path, provider: &str) -> Result<bool, PlatformError> {
+    let mut credentials = load_credentials_from(path)?;
+    if !credentials.remove_key(provider) {
+        return Ok(false);
     }
+    if credentials.is_empty() {
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    } else {
+        save_credentials_to(path, &credentials)?;
+    }
+    Ok(true)
+}
+
+/// Устаревший алиас: удалить ключ DeepSeek.
+pub fn delete_stored_api_key() -> Result<bool, PlatformError> {
+    delete_stored_api_key_for("deepseek")
+}
+
+/// Устаревший алиас: удалить ключ DeepSeek в указанном файле.
+pub fn delete_stored_api_key_at(path: &Path) -> Result<bool, PlatformError> {
+    delete_stored_api_key_for_at(path, "deepseek")
 }
 
 /// Атомарная запись приватного файла: временный файл создаётся с правами
@@ -396,6 +572,8 @@ mod tests {
 
         let settings = AppSettings {
             default_mode: ModePreference::Deterministic,
+            ai_provider: Some("openai".to_string()),
+            ai_models: BTreeMap::from([("openai".to_string(), "gpt-4o-mini".to_string())]),
         };
         save_settings_to(&path, &settings).expect("save settings");
         assert!(path.exists());
@@ -445,6 +623,110 @@ mod tests {
         assert_eq!(
             load_stored_api_key_from(&path).expect("после удаления"),
             None
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn multiple_provider_keys_are_stored_independently() {
+        let dir = temp_dir("credentials-multi");
+        let path = dir.join(CREDENTIALS_FILE_NAME);
+
+        save_stored_api_key_for_to(&path, "openai", "sk-openai-1").expect("openai");
+        save_stored_api_key_for_to(&path, "anthropic", "sk-ant-1").expect("anthropic");
+        save_stored_api_key_for_to(&path, "deepseek", "sk-ds-1").expect("deepseek");
+        save_stored_api_key_for_to(&path, "gemini", "AIza-gemini-1").expect("gemini");
+
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "openai").expect("load"),
+            Some("sk-openai-1".to_string())
+        );
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "anthropic").expect("load"),
+            Some("sk-ant-1".to_string())
+        );
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "deepseek").expect("load"),
+            Some("sk-ds-1".to_string())
+        );
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "gemini").expect("load"),
+            Some("AIza-gemini-1".to_string())
+        );
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "mistral").expect("нет ключа"),
+            None
+        );
+
+        let credentials = load_credentials_from(&path).expect("credentials");
+        assert_eq!(
+            credentials.provider_ids(),
+            vec![
+                "anthropic".to_string(),
+                "deepseek".to_string(),
+                "gemini".to_string(),
+                "openai".to_string()
+            ]
+        );
+        let debug = format!("{credentials:?}");
+        for secret in ["sk-openai-1", "sk-ant-1", "sk-ds-1", "AIza-gemini-1"] {
+            assert!(!debug.contains(secret), "Debug не должен раскрывать ключи");
+        }
+        assert!(debug.contains("<4 redacted>"));
+        assert!(debug.contains("redacted"));
+
+        // Удаление одного ключа не затрагивает остальные.
+        assert!(delete_stored_api_key_for_at(&path, "openai").expect("delete openai"));
+        assert!(!delete_stored_api_key_for_at(&path, "openai").expect("повторно"));
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "openai").expect("load"),
+            None
+        );
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "deepseek").expect("load"),
+            Some("sk-ds-1".to_string())
+        );
+
+        // Некорректный идентификатор провайдера отклоняется.
+        assert!(matches!(
+            save_stored_api_key_for_to(&path, "bad provider", "sk-x"),
+            Err(PlatformError::InvalidInput(_))
+        ));
+
+        // Когда удалены все ключи, файл удаляется.
+        for provider in ["anthropic", "deepseek", "gemini"] {
+            assert!(delete_stored_api_key_for_at(&path, provider).expect("delete"));
+        }
+        assert!(!path.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_single_deepseek_credentials_are_supported() {
+        let dir = temp_dir("credentials-legacy");
+        let path = dir.join(CREDENTIALS_FILE_NAME);
+        std::fs::write(&path, "{\n  \"api_key\": \"sk-legacy-deepseek\"\n}\n").expect("write");
+
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "deepseek").expect("legacy"),
+            Some("sk-legacy-deepseek".to_string())
+        );
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "openai").expect("другой провайдер"),
+            None
+        );
+
+        // Добавление ключа другого провайдера сохраняет старый ключ DeepSeek.
+        save_stored_api_key_for_to(&path, "openai", "sk-openai-2").expect("openai");
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "deepseek").expect("deepseek"),
+            Some("sk-legacy-deepseek".to_string())
+        );
+        assert_eq!(
+            load_stored_api_key_for_from(&path, "openai").expect("openai"),
+            Some("sk-openai-2".to_string())
         );
 
         let _ = std::fs::remove_dir_all(&dir);

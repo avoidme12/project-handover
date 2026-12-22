@@ -13,9 +13,9 @@ use handover_core::models::{
     ProjectMaterial, Recommendation, ResultSource,
 };
 use handover_core::{
-    analyze, analyze_deterministic, build_report, checklist, demo_project, format_percent,
-    merge_ai_response, prepare_ai_input, render_json, render_markdown, render_text,
-    taskflow_project, validate_project, AnalysisOptions, ExampleKind,
+    analyze, analyze_deterministic, build_report, checklist, demo_project, explainer,
+    format_percent, merge_ai_response, prepare_ai_input, render_html, render_json, render_markdown,
+    render_text, taskflow_project, validate_project, AnalysisOptions, ExampleKind,
 };
 use std::sync::Mutex;
 
@@ -1223,6 +1223,103 @@ fn case_demo_shows_progress_after_adding_install_and_tests() {
     assert_eq!(folder_report.counts.present, 7);
     assert_eq!(folder_report.counts.missing, 2);
     assert_eq!(folder_report.readiness_percent, report.readiness_percent);
+}
+
+#[test]
+fn html_report_is_self_contained_and_escapes_user_data() {
+    let project = Project {
+        name: "Demo <script>alert(1)</script> & \"quotes\"".to_string(),
+        description: String::new(),
+        materials: vec![ProjectMaterial::new(
+            "README.md",
+            "# Demo\n\n## Цель проекта\nСервис для команд позволяет пользователям вести задачи.\n",
+        )],
+    };
+    let report =
+        block_on(analyze(&project, AnalysisOptions::deterministic(), None)).expect("отчёт");
+    let html = render_html(&report);
+
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("<html lang=\"ru\">"));
+    assert!(html.contains("<meta charset=\"utf-8\">"));
+    assert!(html.contains("<style>"));
+    assert!(html.contains("class=\"ring\""));
+    assert!(html.contains("--p:11.11"));
+    // Пользовательские данные экранированы: сырой <script> не попадает в HTML.
+    assert!(!html.contains("<script>"));
+    assert!(!html.contains("alert(1)</script>"));
+    assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(html.contains("&amp; &quot;quotes&quot;"));
+    // Нет внешних ресурсов и скриптов.
+    assert!(!html.contains("<script"));
+    assert!(!html.contains("<link"));
+    assert!(!html.contains("src=\"http"));
+    assert!(!html.contains("href=\"http"));
+    // Обязательные смысловые блоки отчёта.
+    assert!(html.contains("Цель проекта"));
+    assert!(html.contains("Причина"));
+    assert!(html.contains("Обнаруженная проблема"));
+    assert!(html.contains("Последствия"));
+    assert!(html.contains("Рекомендация"));
+    assert!(html.contains("Подтверждение"));
+    assert!(html.contains("Рекомендации по приоритету"));
+    assert!(html.contains(&report.disclaimer));
+
+    // Для unclear-отчёта карточки проблем раскрыты (open) и содержат статус.
+    let unclear = demo_project(ExampleKind::Unclear);
+    let unclear_report =
+        block_on(analyze(&unclear, AnalysisOptions::deterministic(), None)).expect("отчёт");
+    let unclear_html = render_html(&unclear_report);
+    assert!(unclear_html.contains("<details class=\"item\" open>"));
+    assert!(unclear_html.contains("badge warn"));
+    assert!(unclear_html.contains("Требует уточнения"));
+}
+
+#[test]
+fn explainer_describes_static_analysis_stages() {
+    let text = explainer();
+    for needle in [
+        "СТАТИЧЕСКИЙ АНАЛИЗ",
+        "ВАЛИДАЦИЯ ВХОДА",
+        "MARKDOWN-ПАРСЕР",
+        "setext",
+        "present",
+        "unclear",
+        "missing",
+        "evidence",
+        "Readiness",
+        "AI-СЛОЙ",
+        "РЕЗЕРВНЫЙ РЕЖИМ",
+        "HTML",
+    ] {
+        assert!(text.contains(needle), "в explain нет «{needle}»");
+    }
+}
+
+#[test]
+fn checker_parses_setext_markdown_headings() {
+    let project = Project {
+        name: "Setext".into(),
+        description: String::new(),
+        materials: vec![ProjectMaterial::new(
+            "README.md",
+            "Цель проекта\n============\n\nСервис для команд позволяет пользователям вести общий список задач.\n\nЗависимости\n-----------\n\n- Rust 1.78\n- PostgreSQL 15\n",
+        )],
+    };
+    let results = analyze_deterministic(&project).expect("результаты");
+    let goal = result_by_id(&results, "project_goal");
+    assert_eq!(goal.status, MaterialStatus::Present, "{}", goal.reason);
+    let dependencies = result_by_id(&results, "dependencies");
+    assert_eq!(
+        dependencies.status,
+        MaterialStatus::Present,
+        "{}",
+        dependencies.reason
+    );
+    assert!(dependencies
+        .evidence
+        .iter()
+        .any(|item| item.contains("Rust 1.78")));
 }
 
 #[test]

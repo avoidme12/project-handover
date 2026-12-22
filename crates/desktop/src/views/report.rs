@@ -5,7 +5,7 @@ use crate::{
 };
 use eframe::egui::{self, RichText, Ui};
 use handover_core::models::{AnalysisReport, MaterialStatus, Priority};
-use handover_core::{format_weight, render_json, render_markdown, render_text};
+use handover_core::{format_weight, render_html, render_json, render_markdown, render_text};
 use std::path::Path;
 
 fn format_date(generated_at: &str) -> String {
@@ -32,9 +32,10 @@ fn export_report(report: &AnalysisReport, path: &Path, preferred: ExportFormat) 
         "json" => ExportFormat::Json,
         "md" | "markdown" => ExportFormat::Markdown,
         "txt" | "text" => ExportFormat::Text,
+        "html" | "htm" => ExportFormat::Html,
         "" => preferred,
         _ => {
-            return "Ошибка экспорта: поддерживаются только .json, .md и .txt.".to_string();
+            return "Ошибка экспорта: поддерживаются только .json, .md, .txt и .html.".to_string();
         }
     };
     let content = match format {
@@ -46,6 +47,7 @@ fn export_report(report: &AnalysisReport, path: &Path, preferred: ExportFormat) 
             Err(error) => return format!("Ошибка экспорта: {error}"),
         },
         ExportFormat::Markdown => render_markdown(report),
+        ExportFormat::Html => render_html(report),
         ExportFormat::Text => render_text(report),
     };
     let mut target = path.to_path_buf();
@@ -55,6 +57,17 @@ fn export_report(report: &AnalysisReport, path: &Path, preferred: ExportFormat) 
     match std::fs::write(&target, content) {
         Ok(()) => format!("Отчёт сохранён: {}", target.display()),
         Err(error) => format!("Ошибка сохранения: {error}"),
+    }
+}
+
+/// Режим анализа с указанием фактического AI-провайдера и модели.
+fn mode_caption(report: &AnalysisReport) -> String {
+    match (&report.mode_details.provider, &report.mode_details.model) {
+        (Some(provider), Some(model)) => {
+            format!("{} · {} / {}", report.mode.label(), provider, model)
+        }
+        (Some(provider), None) => format!("{} · {}", report.mode.label(), provider),
+        _ => report.mode.label().to_string(),
     }
 }
 
@@ -77,7 +90,7 @@ pub fn report(app: &mut App, ui: &mut Ui) {
         &format!(
             "Анализ от {} · {}",
             format_date(&report.generated_at),
-            report.mode.label()
+            mode_caption(&report)
         ),
     );
 
@@ -96,21 +109,30 @@ pub fn report(app: &mut App, ui: &mut Ui) {
     });
     if export {
         let preferred = app.export_format;
-        let dialog = rfd::FileDialog::new().set_file_name(preferred.file_name());
-        let dialog = match preferred {
-            ExportFormat::Markdown => dialog
-                .add_filter("Markdown", &["md", "markdown"])
-                .add_filter("JSON", &["json"])
-                .add_filter("Текст", &["txt"]),
-            ExportFormat::Json => dialog
-                .add_filter("JSON", &["json"])
-                .add_filter("Markdown", &["md", "markdown"])
-                .add_filter("Текст", &["txt"]),
-            ExportFormat::Text => dialog
-                .add_filter("Текст", &["txt"])
-                .add_filter("Markdown", &["md", "markdown"])
-                .add_filter("JSON", &["json"]),
+        let preferred_name = match preferred {
+            ExportFormat::Markdown => "Markdown",
+            ExportFormat::Html => "HTML",
+            ExportFormat::Json => "JSON",
+            ExportFormat::Text => "Текст",
         };
+        let all_filters: [(&str, &[&str]); 4] = [
+            ("Markdown", &["md", "markdown"]),
+            ("HTML", &["html", "htm"]),
+            ("JSON", &["json"]),
+            ("Текст", &["txt"]),
+        ];
+        let mut dialog = rfd::FileDialog::new().set_file_name(preferred.file_name());
+        // Выбранный формат — первым фильтром, остальные — следом.
+        for (name, extensions) in all_filters {
+            if name == preferred_name {
+                dialog = dialog.add_filter(name, extensions);
+            }
+        }
+        for (name, extensions) in all_filters {
+            if name != preferred_name {
+                dialog = dialog.add_filter(name, extensions);
+            }
+        }
         if let Some(path) = dialog.save_file() {
             app.notice = export_report(&report, &path, preferred);
         }
@@ -150,7 +172,7 @@ pub fn report(app: &mut App, ui: &mut Ui) {
                 ui.heading(&report.verdict.title);
                 ui.label(&report.verdict.summary);
                 ui.label(
-                    RichText::new(format!("Режим анализа: {}", report.mode.label()))
+                    RichText::new(format!("Режим анализа: {}", mode_caption(&report)))
                         .color(MUTED)
                         .size(12.0),
                 );
@@ -293,6 +315,22 @@ mod tests {
         export_report(&report, &txt_path, ExportFormat::Markdown);
         let text = std::fs::read_to_string(&txt_path).expect("report.txt");
         assert!(text.contains("HANDOVER AI — ОТЧЁТ О ГОТОВНОСТИ К ПЕРЕДАЧЕ"));
+
+        // HTML по расширению .html — самодостаточный документ со стилями.
+        let html_path = dir.join("report.html");
+        let notice = export_report(&report, &html_path, ExportFormat::Markdown);
+        assert!(notice.contains("Отчёт сохранён"), "{notice}");
+        let html = std::fs::read_to_string(&html_path).expect("report.html");
+        assert!(html.starts_with("<!DOCTYPE html>"));
+        assert!(html.contains("<style>"));
+        assert!(html.contains("Demo Export"));
+        assert!(!html.contains("<script"));
+
+        // Без расширения и с выбранным HTML дописывается .html.
+        let html_no_ext = dir.join("report-html");
+        let notice = export_report(&report, &html_no_ext, ExportFormat::Html);
+        assert!(notice.contains("report-html.html"), "{notice}");
+        assert!(dir.join("report-html.html").exists());
 
         // Неподдерживаемое расширение — ошибка, файл не создаётся.
         let bad_path = dir.join("report.pdf");

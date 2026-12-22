@@ -1,10 +1,10 @@
 use crate::{theme::*, views};
 use eframe::egui::{self, RichText};
-use handover_ai::{ApiKeySource, DeepSeekClient};
+use handover_ai::{ApiKeySource, ProviderKind};
 use handover_core::models::{
     AnalysisReport, MaterialStatus, ModePreference, Priority, Project, ProjectMaterial,
 };
-use handover_core::{analyze, validate_project, AiError, AiProvider, AnalysisOptions};
+use handover_core::{analyze, validate_project, AiError, AnalysisOptions};
 use handover_platform::AppSettings;
 use std::collections::HashSet;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 pub enum Screen {
     New,
     Report,
+    Checklist,
     Settings,
     Help,
 }
@@ -22,14 +23,16 @@ pub enum Screen {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ExportFormat {
     Markdown,
+    Html,
     Json,
     Text,
 }
 
 impl ExportFormat {
     /// Все форматы в порядке отображения.
-    pub const ALL: [ExportFormat; 3] = [
+    pub const ALL: [ExportFormat; 4] = [
         ExportFormat::Markdown,
+        ExportFormat::Html,
         ExportFormat::Json,
         ExportFormat::Text,
     ];
@@ -38,6 +41,7 @@ impl ExportFormat {
     pub fn label(self) -> &'static str {
         match self {
             ExportFormat::Markdown => "Markdown (.md)",
+            ExportFormat::Html => "HTML (.html)",
             ExportFormat::Json => "JSON (.json)",
             ExportFormat::Text => "Текст (.txt)",
         }
@@ -47,6 +51,7 @@ impl ExportFormat {
     pub fn extension(self) -> &'static str {
         match self {
             ExportFormat::Markdown => "md",
+            ExportFormat::Html => "html",
             ExportFormat::Json => "json",
             ExportFormat::Text => "txt",
         }
@@ -56,6 +61,7 @@ impl ExportFormat {
     pub fn file_name(self) -> &'static str {
         match self {
             ExportFormat::Markdown => "handover-report.md",
+            ExportFormat::Html => "handover-report.html",
             ExportFormat::Json => "handover-report.json",
             ExportFormat::Text => "handover-report.txt",
         }
@@ -93,6 +99,8 @@ pub struct App {
     pub settings: AppSettings,
     pub settings_notice: String,
     pub export_format: ExportFormat,
+    pub selected_provider: ProviderKind,
+    pub ai_model_input: String,
     pub key_present: bool,
     pub key_source: Option<ApiKeySource>,
     pub stored_key_present: bool,
@@ -119,11 +127,10 @@ impl App {
                 ),
             ),
         };
-        let key_source = handover_ai::api_key_source();
-        let stored_key_present = handover_platform::load_stored_api_key()
-            .ok()
-            .flatten()
-            .is_some();
+        let selected_provider = handover_ai::active_provider();
+        let ai_model_input = handover_ai::configured_model(selected_provider);
+        let key_source = handover_ai::api_key_source_for(selected_provider);
+        let stored_key_present = handover_ai::stored_key_present_for(selected_provider);
         Self {
             screen: Screen::New,
             project: String::new(),
@@ -141,6 +148,8 @@ impl App {
             settings,
             settings_notice,
             export_format: ExportFormat::Markdown,
+            selected_provider,
+            ai_model_input,
             key_present: key_source.is_some(),
             key_source,
             stored_key_present,
@@ -151,63 +160,173 @@ impl App {
         }
     }
 
-    /// Обновить статус ключа DeepSeek (переменная окружения или локальное
-    /// хранилище). Сам ключ в поля состояния не копируется.
+    /// Обновить статус ключа выбранного AI-провайдера (переменная окружения
+    /// или локальное хранилище). Сам ключ в поля состояния не копируется.
     pub fn refresh_key_status(&mut self) {
-        self.key_source = handover_ai::api_key_source();
+        self.key_source = handover_ai::api_key_source_for(self.selected_provider);
         self.key_present = self.key_source.is_some();
-        self.stored_key_present = handover_platform::load_stored_api_key()
-            .ok()
-            .flatten()
-            .is_some();
+        self.stored_key_present = handover_ai::stored_key_present_for(self.selected_provider);
     }
 
-    /// Сохранить введённый в интерфейсе API-ключ локально
-    /// (`credentials.json`, права 600 на Unix). После сохранения поле ввода
-    /// очищается, ключ больше не отображается.
-    pub fn save_api_key(&mut self) {
-        let key = self.api_key_input.trim().to_string();
-        if key.is_empty() {
-            self.settings_notice =
-                "Введите API-ключ DeepSeek в поле выше, затем нажмите «Сохранить ключ»."
-                    .to_string();
+    /// Выбранная модель с подстановкой значения по умолчанию.
+    pub fn selected_model(&self) -> String {
+        let model = self.ai_model_input.trim();
+        if model.is_empty() {
+            self.selected_provider.default_model().to_string()
+        } else {
+            model.to_string()
+        }
+    }
+
+    /// Запомнить провайдера и модель в настройках (без записи на диск).
+    fn remember_provider_and_model(&mut self) {
+        let id = self.selected_provider.id().to_string();
+        let model = self.selected_model();
+        if model == self.selected_provider.default_model() {
+            self.settings.ai_models.remove(&id);
+        } else {
+            self.settings.ai_models.insert(id, model);
+        }
+        self.settings.ai_provider = Some(self.selected_provider.id().to_string());
+    }
+
+    /// Записать настройки на диск, вернуть текст ошибки при неудаче.
+    fn store_settings(&mut self) -> Option<String> {
+        match handover_platform::save_settings(&self.settings) {
+            Ok(path) => {
+                self.config_path = path.display().to_string();
+                None
+            }
+            Err(error) => Some(format!("Не удалось сохранить настройки: {error}")),
+        }
+    }
+
+    /// Переключить активного AI-провайдера. У каждого провайдера свои ключ,
+    /// модель и источник ключа; выбор сохраняется в `settings.json`.
+    pub fn select_provider(&mut self, provider: ProviderKind) {
+        if provider == self.selected_provider {
             return;
         }
-        match handover_platform::save_stored_api_key(&key) {
+        self.remember_provider_and_model();
+        self.selected_provider = provider;
+        self.ai_model_input = handover_ai::configured_model(provider);
+        self.api_key_input.clear();
+        self.refresh_key_status();
+        self.settings_notice = match self.store_settings() {
+            Some(error) => error,
+            None => format!(
+                "AI-провайдер: {}. Модель: {}.",
+                provider.label(),
+                self.selected_model()
+            ),
+        };
+    }
+
+    /// Применить введённую модель (вызывается при потере фокуса полем ввода).
+    pub fn apply_model_input(&mut self) {
+        self.ai_model_input = self.selected_model();
+        let previous = self
+            .settings
+            .ai_models
+            .get(self.selected_provider.id())
+            .cloned()
+            .unwrap_or_else(|| self.selected_provider.default_model().to_string());
+        let provider_changed =
+            self.settings.ai_provider.as_deref() != Some(self.selected_provider.id());
+        if self.ai_model_input == previous && !provider_changed {
+            return;
+        }
+        self.remember_provider_and_model();
+        self.settings_notice = match self.store_settings() {
+            Some(error) => error,
+            None => format!(
+                "Модель для {}: {}.",
+                self.selected_provider.label(),
+                self.ai_model_input
+            ),
+        };
+    }
+
+    /// Сбросить модель провайдера на значение по умолчанию.
+    pub fn reset_model(&mut self) {
+        self.ai_model_input = self.selected_provider.default_model().to_string();
+        self.remember_provider_and_model();
+        self.settings_notice = match self.store_settings() {
+            Some(error) => error,
+            None => format!(
+                "Модель для {} сброшена: {}.",
+                self.selected_provider.label(),
+                self.ai_model_input
+            ),
+        };
+    }
+
+    /// Сохранить введённый в интерфейсе API-ключ выбранного провайдера
+    /// локально (`credentials.json`, права 600 на Unix). После сохранения поле
+    /// ввода очищается, ключ больше не отображается.
+    pub fn save_api_key(&mut self) {
+        let provider = self.selected_provider;
+        let key = self.api_key_input.trim().to_string();
+        if key.is_empty() {
+            self.settings_notice = format!(
+                "Введите API-ключ {} в поле выше, затем нажмите «Сохранить ключ».",
+                provider.label()
+            );
+            return;
+        }
+        self.remember_provider_and_model();
+        match handover_platform::save_stored_api_key_for(provider.id(), &key) {
             Ok(path) => {
                 self.api_key_input.clear();
                 handover_ai::load_dotenv();
                 self.refresh_key_status();
                 self.credentials_path = path.display().to_string();
+                let settings_error = self.store_settings();
                 let mut message = format!(
-                    "API-ключ сохранён локально: {}. Ключ не отображается в интерфейсе и не попадает в отчёты.",
+                    "API-ключ {} сохранён локально: {}. Ключ не отображается в интерфейсе и не попадает в отчёты.",
+                    provider.label(),
                     path.display()
                 );
                 if self.key_source == Some(ApiKeySource::Environment) {
-                    message.push_str(
-                        " Сейчас используется ключ из переменной окружения — он имеет приоритет.",
-                    );
+                    message.push_str(&format!(
+                        " Сейчас используется ключ из переменной окружения {} — он имеет приоритет.",
+                        provider.env_var()
+                    ));
+                }
+                if let Some(error) = settings_error {
+                    message.push(' ');
+                    message.push_str(&error);
                 }
                 self.settings_notice = message;
             }
             Err(error) => {
-                self.settings_notice = format!("Не удалось сохранить API-ключ: {error}");
+                self.settings_notice = format!(
+                    "Не удалось сохранить API-ключ {}: {error}",
+                    provider.label()
+                );
             }
         }
     }
 
-    /// Удалить сохранённый локально API-ключ (переменная окружения при этом
-    /// не затрагивается).
+    /// Удалить сохранённый локально ключ выбранного провайдера (переменная
+    /// окружения и ключи других провайдеров при этом не затрагиваются).
     pub fn delete_api_key(&mut self) {
-        match handover_platform::delete_stored_api_key() {
+        let provider = self.selected_provider;
+        match handover_platform::delete_stored_api_key_for(provider.id()) {
             Ok(true) => {
                 self.api_key_input.clear();
                 self.refresh_key_status();
-                self.settings_notice = "Сохранённый локальный API-ключ удалён.".to_string();
+                self.settings_notice = format!(
+                    "Сохранённый локальный API-ключ {} удалён.",
+                    provider.label()
+                );
             }
             Ok(false) => {
                 self.refresh_key_status();
-                self.settings_notice = "Сохранённый локальный API-ключ не найден.".to_string();
+                self.settings_notice = format!(
+                    "Сохранённый локальный API-ключ {} не найден.",
+                    provider.label()
+                );
             }
             Err(error) => {
                 self.settings_notice = format!("Не удалось удалить сохранённый API-ключ: {error}");
@@ -246,24 +365,37 @@ impl App {
     }
 
     /// Человекочитаемое описание режима, который будет использован при запуске.
-    pub fn describe_mode(&self, preference: ModePreference) -> String {
+    pub fn describe_mode(
+        &self,
+        preference: ModePreference,
+        provider: ProviderKind,
+        model: &str,
+    ) -> String {
+        let label = provider.label();
         match preference {
             ModePreference::Deterministic => {
-                "детерминированный режим (без обращения к DeepSeek)".to_string()
+                "детерминированный режим (без обращения к AI)".to_string()
             }
             ModePreference::Auto => {
                 if self.key_present {
-                    "авто: DeepSeek AI, при ошибке — детерминированный резервный режим".to_string()
+                    format!(
+                        "авто: {label} ({model}), при ошибке — детерминированный резервный режим"
+                    )
                 } else {
-                    "детерминированный режим (DEEPSEEK_API_KEY не задан)".to_string()
+                    format!(
+                        "детерминированный режим (ключ {} не задан)",
+                        provider.env_var()
+                    )
                 }
             }
             ModePreference::Ai => {
                 if self.key_present {
-                    "DeepSeek AI (при ошибке — детерминированный резервный режим)".to_string()
+                    format!("{label} ({model}), при ошибке — детерминированный резервный режим")
                 } else {
-                    "DeepSeek AI: DEEPSEEK_API_KEY не задан — будет использован резервный режим"
-                        .to_string()
+                    format!(
+                        "{label}: ключ {} не задан — будет использован резервный режим",
+                        provider.env_var()
+                    )
                 }
             }
         }
@@ -304,10 +436,12 @@ impl App {
 
         let preference = self.settings.default_mode;
         self.refresh_key_status();
-        let mode_label = self.describe_mode(preference);
+        let provider = self.selected_provider;
+        let model = self.selected_model();
+        let mode_label = self.describe_mode(preference, provider, &model);
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let result = run_analysis(project, preference);
+            let result = run_analysis(project, preference, provider, model);
             let _ = sender.send(result);
         });
         self.running = Some(AnalysisTask {
@@ -350,8 +484,13 @@ impl App {
 }
 
 /// Выполнить анализ в фоновом потоке: собственный Tokio runtime,
-/// тот же Core Engine, что и в CLI.
-fn run_analysis(project: Project, preference: ModePreference) -> Result<AnalysisReport, String> {
+/// тот же Core Engine и тот же выбор AI-провайдера, что и в CLI.
+fn run_analysis(
+    project: Project,
+    preference: ModePreference,
+    provider: ProviderKind,
+    model: String,
+) -> Result<AnalysisReport, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -362,20 +501,20 @@ fn run_analysis(project: Project, preference: ModePreference) -> Result<Analysis
             ModePreference::Deterministic => {
                 analyze(&project, AnalysisOptions::deterministic(), None).await
             }
-            ModePreference::Auto => match DeepSeekClient::from_env_or_store() {
-                Ok(client) => {
-                    let provider: &dyn AiProvider = &client;
-                    analyze(&project, AnalysisOptions::with_ai(), Some(provider)).await
+            ModePreference::Auto => {
+                match handover_ai::create_client(Some(provider), Some(&model)) {
+                    Ok(client) => {
+                        analyze(&project, AnalysisOptions::with_ai(), Some(client.as_ref())).await
+                    }
+                    Err(AiError::NotConfigured) => {
+                        analyze(&project, AnalysisOptions::deterministic(), None).await
+                    }
+                    Err(_) => analyze(&project, AnalysisOptions::with_ai(), None).await,
                 }
-                Err(AiError::NotConfigured) => {
-                    analyze(&project, AnalysisOptions::deterministic(), None).await
-                }
-                Err(_) => analyze(&project, AnalysisOptions::with_ai(), None).await,
-            },
-            ModePreference::Ai => match DeepSeekClient::from_env_or_store() {
+            }
+            ModePreference::Ai => match handover_ai::create_client(Some(provider), Some(&model)) {
                 Ok(client) => {
-                    let provider: &dyn AiProvider = &client;
-                    analyze(&project, AnalysisOptions::with_ai(), Some(provider)).await
+                    analyze(&project, AnalysisOptions::with_ai(), Some(client.as_ref())).await
                 }
                 Err(_) => analyze(&project, AnalysisOptions::with_ai(), None).await,
             },
@@ -405,6 +544,7 @@ impl eframe::App for App {
                 for (screen, name) in [
                     (Screen::New, "+  Новый анализ"),
                     (Screen::Report, "≡  Отчёт"),
+                    (Screen::Checklist, "✓  Чек-лист"),
                     (Screen::Settings, "*  Настройки"),
                     (Screen::Help, "?  Инструкция"),
                 ] {
@@ -415,9 +555,9 @@ impl eframe::App for App {
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     let mode = if self.key_present {
-                        "● ключ DeepSeek задан"
+                        format!("● ключ {} задан", self.selected_provider.id())
                     } else {
-                        "○ локальный режим"
+                        "○ локальный режим".to_string()
                     };
                     ui.label(RichText::new(mode).monospace().size(11.0));
                     ui.label(
@@ -451,6 +591,7 @@ impl eframe::App for App {
                         match self.screen {
                             Screen::New => views::upload(self, ui),
                             Screen::Report => views::report(self, ui),
+                            Screen::Checklist => views::checklist(self, ui),
                             Screen::Settings => views::settings(self, ui),
                             Screen::Help => views::help(self, ui),
                         }

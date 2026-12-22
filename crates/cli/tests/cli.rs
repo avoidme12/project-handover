@@ -67,25 +67,51 @@ fn config_dir_in(home: &Path) -> PathBuf {
     }
 }
 
+/// Переменные окружения AI-провайдеров, которые нужно убрать в тестах,
+/// чтобы реальные ключи из окружения разработчика не вызывали платные API.
+const AI_ENV_VARS: [&str; 16] = [
+    "DEEPSEEK_API_KEY",
+    "DEEPSEEK_MODEL",
+    "DEEPSEEK_BASE_URL",
+    "DEEPSEEK_TIMEOUT_SECS",
+    "DEEPSEEK_MAX_RETRIES",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "GROQ_API_KEY",
+    "MISTRAL_API_KEY",
+    "XAI_API_KEY",
+    "HANDOVER_AI_PROVIDER",
+    "HANDOVER_AI_MODEL",
+    "HANDOVER_AI_BASE_URL",
+];
+
 fn run_in(args: &[&str], home: &Path, extra_env: &[(&str, &str)]) -> Output {
     let mut command = Command::new(binary());
     command
         .args(args)
         // Запускаем вне каталога репозитория: даже если в корне проекта есть
         // .env с реальным ключом, бинарник в тестах его не загрузит и не
-        // выполнит платных запросов к DeepSeek.
+        // выполнит платных запросов к AI-провайдерам.
         .current_dir(home)
-        .env_remove("DEEPSEEK_API_KEY")
-        .env_remove("DEEPSEEK_MODEL")
-        .env_remove("DEEPSEEK_BASE_URL")
-        .env_remove("DEEPSEEK_TIMEOUT_SECS")
-        .env_remove("DEEPSEEK_MAX_RETRIES")
         .env("XDG_CONFIG_HOME", home)
         .env("XDG_DATA_HOME", home)
         .env("HOME", home)
         .env("APPDATA", home)
         .env("LOCALAPPDATA", home)
         .env("USERPROFILE", home);
+    for variable in AI_ENV_VARS {
+        command.env_remove(variable);
+    }
+    for variable in [
+        "HANDOVER_AI_TIMEOUT_SECS",
+        "HANDOVER_AI_MAX_RETRIES",
+        "HANDOVER_AI_BASE_URL",
+    ] {
+        command.env_remove(variable);
+    }
     for (key, value) in extra_env {
         command.env(key, value);
     }
@@ -165,16 +191,92 @@ fn version_and_help_are_available() {
     let help = run(&["--help"]);
     assert_success(&help);
     let text = stdout(&help);
-    for needle in ["analyze", "checklist", "example", "--help", "--version"] {
+    for needle in [
+        "analyze",
+        "checklist",
+        "example",
+        "explain",
+        "--help",
+        "--version",
+    ] {
         assert!(text.contains(needle), "в --help нет {needle}:\n{text}");
     }
 
     let analyze_help = run(&["analyze", "--help"]);
     assert_success(&analyze_help);
     let text = stdout(&analyze_help);
-    for needle in ["--input", "--output", "--format", "--mode"] {
+    for needle in [
+        "--input",
+        "--output",
+        "--format",
+        "--mode",
+        "--provider",
+        "--model",
+    ] {
         assert!(text.contains(needle), "в analyze --help нет {needle}");
     }
+}
+
+#[test]
+fn explain_command_prints_algorithm_description() {
+    let output = run(&["explain"]);
+    assert_success(&output);
+    let text = stdout(&output);
+    for needle in [
+        "СТАТИЧЕСКИЙ АНАЛИЗ",
+        "MARKDOWN-ПАРСЕР",
+        "Readiness",
+        "РЕЗЕРВНЫЙ РЕЖИМ",
+    ] {
+        assert!(text.contains(needle), "в handover explain нет {needle}");
+    }
+}
+
+#[test]
+fn html_export_works_for_report_and_checklist() {
+    let dir = temp_dir("html-export");
+    let input = example_path(ExampleKind::Full);
+    let html_path = dir.join("report.html");
+    let output = run(&[
+        "analyze",
+        "--input",
+        &input.to_string_lossy(),
+        "--mode",
+        "deterministic",
+        "--output",
+        &html_path.to_string_lossy(),
+    ]);
+    assert_success(&output);
+    assert!(stdout(&output).contains("Отчёт сохранён"));
+    let html = std::fs::read_to_string(&html_path).expect("report.html");
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("<style>"));
+    assert!(html.contains("Atlas CRM API"));
+    assert!(html.contains("Проверка требований"));
+    assert!(!html.contains("<script"));
+    assert!(!html.to_lowercase().contains("api_key"));
+
+    // --format html в stdout (без --output).
+    let output = run(&[
+        "analyze",
+        "--input",
+        &input.to_string_lossy(),
+        "--mode",
+        "deterministic",
+        "--format",
+        "html",
+    ]);
+    assert_success(&output);
+    assert!(stdout(&output).starts_with("<!DOCTYPE html>"));
+
+    // Чек-лист в HTML.
+    let output = run(&["checklist", "--format", "html"]);
+    assert_success(&output);
+    let checklist_html = stdout(&output);
+    assert!(checklist_html.starts_with("<!DOCTYPE html>"));
+    assert!(checklist_html.contains("Чек-лист Handover AI"));
+    assert!(checklist_html.contains("project_goal"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -549,6 +651,80 @@ fn duplicate_material_error_is_not_repeated_in_cli_output() {
         "{message}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stored_openai_key_auto_detected_and_provider_flag_supported() {
+    let home = temp_dir("stored-openai-home");
+    let config_dir = config_dir_in(&home);
+    std::fs::create_dir_all(&config_dir).expect("config dir");
+    std::fs::write(
+        config_dir.join("credentials.json"),
+        "{\n  \"keys\": {\n    \"openai\": \"sk-openai-test-key\"\n  }\n}\n",
+    )
+    .expect("credentials");
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    drop(listener);
+    let base_url = format!("http://{addr}");
+    let input = example_path(ExampleKind::Full);
+    let input_text = input.to_string_lossy().to_string();
+    let extra_env = [
+        ("HANDOVER_AI_BASE_URL", base_url.as_str()),
+        ("HANDOVER_AI_TIMEOUT_SECS", "2"),
+        ("HANDOVER_AI_MAX_RETRIES", "0"),
+    ];
+
+    // Без --provider: единственный сохранённый ключ — OpenAI, автоопределение
+    // выбирает его (DeepSeek без ключа пропускается).
+    let output = run_in(
+        &[
+            "analyze",
+            "--input",
+            &input_text,
+            "--mode",
+            "ai",
+            "--format",
+            "json",
+        ],
+        &home,
+        &extra_env,
+    );
+    assert_success(&output);
+    let report: AnalysisReport = serde_json::from_str(&stdout(&output)).expect("JSON");
+    assert_eq!(report.mode, AnalysisMode::AiFallback);
+    assert_eq!(report.mode_details.provider.as_deref(), Some("openai"));
+    assert_eq!(report.mode_details.model.as_deref(), Some("gpt-4o-mini"));
+    assert!(!stdout(&output).contains("sk-openai-test-key"));
+
+    // Явные --provider openai --model gpt-test переопределяют выбор и модель.
+    let output = run_in(
+        &[
+            "analyze",
+            "--input",
+            &input_text,
+            "--mode",
+            "ai",
+            "--provider",
+            "openai",
+            "--model",
+            "gpt-test",
+            "--format",
+            "json",
+        ],
+        &home,
+        &extra_env,
+    );
+    assert_success(&output);
+    let report: AnalysisReport = serde_json::from_str(&stdout(&output)).expect("JSON");
+    assert_eq!(report.mode, AnalysisMode::AiFallback);
+    assert_eq!(report.mode_details.provider.as_deref(), Some("openai"));
+    assert_eq!(report.mode_details.model.as_deref(), Some("gpt-test"));
+    let reason = report.mode_details.fallback_reason.as_deref().unwrap_or("");
+    assert!(reason.contains("AI-анализ недоступен"), "{reason}");
+
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]

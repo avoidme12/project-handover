@@ -10,6 +10,7 @@ pub mod analyzer;
 pub mod checker;
 pub mod checklist;
 pub mod demo;
+pub mod explain;
 pub mod limits;
 pub mod models;
 pub mod report;
@@ -21,10 +22,11 @@ pub use analyzer::{
 pub use checker::{analyze_deterministic, validate_project, ValidationError};
 pub use checklist::{checklist, checklist_item};
 pub use demo::{demo_project, taskflow_project, ExampleKind};
+pub use explain::explainer;
 pub use models::*;
 pub use report::{
-    build_report, count_results, format_percent, format_weight, render_json, render_markdown,
-    render_text,
+    build_report, count_results, format_percent, format_weight, render_html, render_json,
+    render_markdown, render_text,
 };
 
 /// Версия Core Engine (совпадает с версией workspace).

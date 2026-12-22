@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use handover_core::models::{AnalysisReport, ChecklistItem};
-use handover_core::{render_json, render_markdown, render_text};
+use handover_core::{render_html, render_json, render_markdown, render_text};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -17,6 +17,9 @@ pub enum OutputFormat {
     Markdown,
     /// JSON.
     Json,
+    /// Самодостаточный HTML-отчёт (встроенные стили, без внешних ресурсов).
+    #[value(alias = "htm")]
+    Html,
 }
 
 /// Определить формат по расширению файла.
@@ -30,8 +33,17 @@ pub fn detect_format(path: &Path) -> Option<OutputFormat> {
         "json" => Some(OutputFormat::Json),
         "md" | "markdown" => Some(OutputFormat::Markdown),
         "txt" | "text" => Some(OutputFormat::Text),
+        "html" | "htm" => Some(OutputFormat::Html),
         _ => None,
     }
+}
+
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 /// Отрендерить отчёт в выбранном формате.
@@ -44,6 +56,7 @@ pub fn render_report(report: &AnalysisReport, format: OutputFormat) -> Result<St
             json.push('\n');
             Ok(json)
         }
+        OutputFormat::Html => Ok(render_html(report)),
     }
 }
 
@@ -77,6 +90,37 @@ pub fn format_checklist_text(items: &[ChecklistItem]) -> String {
         );
         let _ = writeln!(out, "   Требование: {}", item.description);
     }
+    out
+}
+
+/// Самодостаточное HTML-представление чек-листа.
+pub fn format_checklist_html(items: &[ChecklistItem]) -> String {
+    let mut out = String::new();
+    out.push_str("<!DOCTYPE html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Handover AI — чек-лист</title>\n<style>body{margin:0;background:#080808;color:#eee;font:15px/1.55 system-ui,sans-serif}.page{max-width:960px;margin:0 auto;padding:36px 22px}h1{margin:0 0 6px;font-size:30px}.muted{color:#8f8f8f;font-size:13px}.item{background:#121212;border:1px solid #303030;border-radius:8px;padding:14px 16px;margin:10px 0}.title{font-weight:600}.badge{display:inline-block;border:1px solid #303030;border-radius:999px;padding:2px 9px;font-size:11.5px;background:#1c1c1c;margin-left:8px}.k{color:#8f8f8f;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em}</style>\n</head>\n<body>\n<main class=\"page\">\n");
+    let _ = writeln!(out, "<h1>Чек-лист Handover AI</h1>");
+    let _ = writeln!(
+        out,
+        "<p class=\"muted\">Всего пунктов: {} · Готовность = сумма весов пунктов present / сумма весов всех пунктов × 100%.</p>",
+        items.len()
+    );
+    for (index, item) in items.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "<div class=\"item\"><span class=\"title\">{}.</span> <span class=\"title\">{}</span>",
+            index + 1,
+            escape_html(&item.title)
+        );
+        let _ = writeln!(
+            out,
+            "<span class=\"badge\">{}</span><span class=\"badge\">{}</span><span class=\"badge\">{}</span>",
+            escape_html(&item.category),
+            if item.required { "обязателен" } else { "необязателен" },
+            escape_html(item.default_priority.label())
+        );
+        let _ = writeln!(out, "<div class=\"k\">ID: {}</div>", escape_html(&item.id));
+        let _ = writeln!(out, "<p>{}</p></div>", escape_html(&item.description));
+    }
+    out.push_str("</main>\n</body>\n</html>\n");
     out
 }
 

@@ -846,6 +846,13 @@ fn push_section(
     });
 }
 
+/// Подчёркивание setext-заголовка Markdown (`===` или `---`, не короче 3).
+fn is_setext_underline(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.len() >= 3
+        && (trimmed.chars().all(|ch| ch == '=') || trimmed.chars().all(|ch| ch == '-'))
+}
+
 fn build_sections(materials: &[ProjectMaterial]) -> Vec<Section> {
     let mut sections: Vec<Section> = Vec::new();
     for material in materials {
@@ -856,35 +863,64 @@ fn build_sections(materials: &[ProjectMaterial]) -> Vec<Section> {
         // Строки внутри ограждённых блоков кода (``` или ~~~) не являются
         // заголовками, даже если начинаются с # (например, комментарии bash).
         let mut in_code_fence = false;
+        let lines: Vec<&str> = material.content.lines().collect();
+        let mut index = 0usize;
 
-        for line in material.content.lines() {
+        while index < lines.len() {
+            let line = lines[index];
             let trimmed = line.trim_start();
             if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
                 in_code_fence = !in_code_fence;
                 body.push_str(line);
                 body.push('\n');
+                index += 1;
                 continue;
             }
-            let heading = if in_code_fence {
-                None
-            } else {
-                parse_heading(line)
-            };
-            if let Some(heading) = heading {
-                push_section(
-                    &mut sections,
-                    &material.name,
-                    &current_heading,
-                    explicit,
-                    &body,
-                );
-                current_heading = heading;
-                explicit = true;
-                body.clear();
-            } else {
-                body.push_str(line);
-                body.push('\n');
+            if !in_code_fence {
+                // Setext-заголовки Markdown: текст строки + строка из === или ---.
+                if index + 1 < lines.len() {
+                    let text = line.trim();
+                    let list_or_table = text.starts_with("- ")
+                        || text.starts_with("* ")
+                        || text.starts_with("+ ")
+                        || text.starts_with('|');
+                    if !text.is_empty()
+                        && !text.starts_with('#')
+                        && !list_or_table
+                        && is_setext_underline(lines[index + 1])
+                    {
+                        push_section(
+                            &mut sections,
+                            &material.name,
+                            &current_heading,
+                            explicit,
+                            &body,
+                        );
+                        current_heading = text.to_string();
+                        explicit = true;
+                        body.clear();
+                        index += 2;
+                        continue;
+                    }
+                }
+                if let Some(heading) = parse_heading(line) {
+                    push_section(
+                        &mut sections,
+                        &material.name,
+                        &current_heading,
+                        explicit,
+                        &body,
+                    );
+                    current_heading = heading;
+                    explicit = true;
+                    body.clear();
+                    index += 1;
+                    continue;
+                }
             }
+            body.push_str(line);
+            body.push('\n');
+            index += 1;
         }
         push_section(
             &mut sections,

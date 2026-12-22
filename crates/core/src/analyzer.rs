@@ -100,7 +100,7 @@ pub async fn analyze(
         let details = ModeDetails {
             fallback_used: true,
             fallback_reason: Some(
-                "AI-провайдер не настроен: проверьте переменную окружения DEEPSEEK_API_KEY и параметры подключения."
+                "AI-провайдер не настроен: проверьте API-ключ выбранного провайдера (например, DEEPSEEK_API_KEY или OPENAI_API_KEY) и параметры подключения в настройках."
                     .to_string(),
             ),
             ..ModeDetails::default()

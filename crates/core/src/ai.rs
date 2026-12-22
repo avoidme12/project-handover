@@ -1,7 +1,7 @@
 //! Контракт между Core Engine и AI-провайдером.
 //!
-//! Core не зависит от DeepSeek или HTTP-библиотек: он работает с трейтом
-//! [`AiProvider`], а конкретная реализация живёт в крейте `handover-ai`.
+//! Core не зависит от конкретного AI-провайдера или HTTP-библиотек: он
+//! работает с трейтом [`AiProvider`], а реализации живут в крейте `handover-ai`.
 
 use crate::models::{AiAnalysisInput, AiProviderResponse};
 use async_trait::async_trait;
@@ -10,7 +10,7 @@ use async_trait::async_trait;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AiError {
     /// Провайдер не настроен (например, отсутствует API-ключ).
-    #[error("AI-провайдер не настроен: проверьте переменную окружения DEEPSEEK_API_KEY")]
+    #[error("AI-провайдер не настроен: не найден API-ключ (проверьте переменную окружения провайдера или Настройки → AI-провайдер)")]
     NotConfigured,
     /// Некорректная конфигурация.
     #[error("ошибка конфигурации AI: {0}")]
