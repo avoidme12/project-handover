@@ -4,29 +4,77 @@ use eframe::egui::{
 };
 use handover_core::models::{AnalysisResult, Priority};
 
+/// Моноширинная ASCII-графика без переноса строк.
+pub fn ascii(ui: &mut Ui, art: &str, size: f32, color: Color32) {
+    ui.add(egui::Label::new(RichText::new(art).monospace().size(size).color(color)).wrap(false));
+}
+/// Текстовая шкала вида [██████░░░░].
+pub fn meter(share: f64, width: usize) -> String {
+    let n = (share.clamp(0.0, 1.0) * width as f64).round() as usize;
+    format!("[{}{}]", "█".repeat(n), "░".repeat(width - n))
+}
+/// Карточка с белыми уголками, как в терминальных интерфейсах.
 pub fn card<R>(ui: &mut Ui, fill: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    Frame::none()
-        .fill(fill)
+    let r = Frame::none()
+        .fill(if fill == BG { PANEL } else { fill })
         .stroke(Stroke::new(1.0_f32, BORDER))
         .rounding(Rounding::same(RADIUS))
-        .inner_margin(Margin::same(16.0))
-        .show(ui, add)
-        .inner
+        .inner_margin(Margin::same(18.0))
+        .show(ui, add);
+    let (q, s) = (r.response.rect, Stroke::new(1.5_f32, TEXT));
+    for (p, x, y) in [(q.left_top(), 10.0, 10.0), (q.right_bottom(), -10.0, -10.0)] {
+        ui.painter().line_segment([p, p + vec2(x, 0.0)], s);
+        ui.painter().line_segment([p, p + vec2(0.0, y)], s);
+    }
+    r.inner
 }
 pub fn primary_button(ui: &mut Ui, text: &str, enabled: bool) -> bool {
     let b = Button::new(RichText::new(text).color(BG))
-        .fill(Color32::BLACK)
+        .fill(TEXT)
         .min_size(vec2(160.0, 36.0));
     ui.add_enabled(enabled, b).clicked()
 }
 pub fn secondary_button(ui: &mut Ui, text: &str) -> bool {
-    ui.add(Button::new(text).fill(BG).min_size(vec2(0.0, 36.0)))
+    ui.add(Button::new(text).fill(SURFACE).min_size(vec2(0.0, 36.0)))
         .clicked()
 }
+const ART_NEW: &str = r"  .------.
+  | ≡≡≡  |---.
+  | ≡≡   | ≡ |     .----.
+  | ≡≡≡≡ | ≡ | ==> | AI |
+  '------' ≡ |     '----'
+      '------'";
+const ART_SETTINGS: &str = r"  ──●──────────
+  ──────●──────
+  ────────●────
+  ───●─────────";
+const ART_HELP: &str = r"  $ handover --help
+  > 1. документы
+  > 2. анализ
+  > 3. передача _";
+const ART_REPORT: &str = r"  ┌──────────────┐
+  │ ▁▂▃▅▆▇  scan │
+  │ ✔ ✔ ? ✖ ✔    │
+  └──────────────┘";
+
 pub fn header(ui: &mut Ui, title: &str, subtitle: &str) {
-    ui.heading(title);
-    ui.label(RichText::new(subtitle).color(MUTED));
-    ui.add_space(GAP);
+    let art = match title {
+        "Новый анализ" => ART_NEW,
+        "Настройки" => ART_SETTINGS,
+        "Инструкция" => ART_HELP,
+        _ => ART_REPORT,
+    };
+    ui.horizontal(|ui| {
+        let left = (ui.available_width() - 260.0).max(240.0);
+        ui.vertical(|ui| {
+            ui.set_width(left);
+            ui.label(RichText::new(title).size(32.0).strong());
+            ui.label(RichText::new(subtitle).color(MUTED));
+        });
+        ascii(ui, art, 12.0, MUTED);
+    });
+    let width = ui.available_width();
+    ascii(ui, &"─".repeat((width / 8.0) as usize), 11.0, BORDER);
 }
 pub fn text_input(ui: &mut Ui, label: &str, value: &mut String, hint: &str) {
     ui.label(label);
@@ -38,7 +86,7 @@ pub fn text_input(ui: &mut Ui, label: &str, value: &mut String, hint: &str) {
     );
 }
 pub fn badge(ui: &mut Ui, text: &str, strong: bool) {
-    let (fill, color) = if strong { (TEXT, BG) } else { (PANEL, TEXT) };
+    let (fill, color) = if strong { (TEXT, BG) } else { (SURFACE, TEXT) };
     Frame::none()
         .fill(fill)
         .rounding(Rounding::same(6.0))
@@ -50,21 +98,22 @@ pub fn badge(ui: &mut Ui, text: &str, strong: bool) {
 pub fn stat_card(ui: &mut Ui, label: &str, value: usize) {
     card(ui, BG, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(value.to_string()).size(30.0));
+        ui.label(RichText::new(value.to_string()).size(40.0).monospace());
+        ascii(ui, &meter(value as f64 / 10.0, 10), 11.0, MUTED);
         ui.label(RichText::new(label).color(MUTED));
     });
 }
 /// Круговой индикатор готовности. Внутри отображается точное значение
 /// (до двух знаков), дуга строится по фактическому проценту.
 pub fn readiness(ui: &mut Ui, percent: f64) {
-    let (rect, _) = ui.allocate_exact_size(vec2(140.0, 140.0), Sense::hover());
-    let (p, c) = (ui.painter(), rect.center());
+    let (rect, _) = ui.allocate_exact_size(vec2(150.0, 170.0), Sense::hover());
+    let (p, c) = (ui.painter(), rect.center_top() + vec2(0.0, 72.0));
     let clamped = if percent.is_finite() {
         percent.clamp(0.0, 100.0)
     } else {
         0.0
     };
-    p.circle_stroke(c, 60.0, Stroke::new(10.0_f32, PANEL));
+    p.circle_stroke(c, 60.0, Stroke::new(10.0_f32, SURFACE));
     let steps = ((clamped / 100.0) * 100.0).round() as usize;
     if steps > 0 {
         let points = (0..=steps)
@@ -75,6 +124,14 @@ pub fn readiness(ui: &mut Ui, percent: f64) {
             .collect();
         p.add(Shape::line(points, Stroke::new(10.0_f32, TEXT)));
     }
+    p.circle_stroke(c, 71.0, Stroke::new(1.0_f32, BORDER));
+    p.text(
+        c + vec2(0.0, 88.0),
+        egui::Align2::CENTER_CENTER,
+        meter(clamped / 100.0, 16),
+        egui::FontId::monospace(11.0),
+        MUTED,
+    );
     let text = handover_core::format_percent(clamped);
     let font_size = if text.chars().count() > 5 { 24.0 } else { 32.0 };
     p.text(
@@ -153,6 +210,12 @@ pub fn issue_card(ui: &mut Ui, issue: &AnalysisResult, open: bool) -> bool {
 pub fn state(ui: &mut Ui, title: &str, text: &str, action: &str) -> bool {
     card(ui, PANEL, |ui| {
         ui.set_width(ui.available_width());
+        ascii(
+            ui,
+            "   __\n  /  \\____\n |  . . .  |\n |_________|",
+            12.0,
+            MUTED,
+        );
         ui.strong(title);
         ui.label(text);
         secondary_button(ui, action)

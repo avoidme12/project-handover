@@ -20,7 +20,7 @@ fi
 if git grep -nI -E 'sk-[A-Za-z0-9_-]{24,}|ghp_[A-Za-z0-9]{30,}' -- . \
   ':(exclude).env.example' \
   ':(exclude)Cargo.lock' \
-  ':(exclude)project-handover.zip' \
+  ':(exclude)*.zip' \
   ':(exclude)docs/screenshots/*' \
   ':(exclude)assets/fonts/*' >&2; then
   echo "Ошибка: найдено значение, похожее на API-ключ или GitHub-токен." >&2

@@ -393,34 +393,65 @@ impl eframe::App for App {
             .resizable(false)
             .frame(egui::Frame::none().fill(PANEL).inner_margin(16.0))
             .show(ctx, |ui| {
-                ui.label(RichText::new("⇄  Handover AI").size(18.0).strong());
+                crate::components::ascii(
+                    ui,
+                    "█ █ ▄▀█ █▄ █ █▀▄\n█▀█ █▀█ █ ▀█ █▄▀\n█▀█ █ █ █▀▀ █▀█\n▀▀▀ ▀▄▀ ██▄ █▀▄",
+                    14.0,
+                    TEXT,
+                );
+                ui.label(RichText::new("HANDOVER AI").monospace().strong());
                 ui.label(
                     RichText::new("Project Handover Assistant")
                         .size(11.0)
                         .color(MUTED),
                 );
-                ui.add_space(24.0);
+                ui.add_space(20.0);
                 for (screen, name) in [
-                    (Screen::New, "Новый анализ"),
-                    (Screen::Report, "Отчёт"),
-                    (Screen::Settings, "Настройки"),
-                    (Screen::Help, "Инструкция"),
+                    (Screen::New, "+  Новый анализ"),
+                    (Screen::Report, "≡  Отчёт"),
+                    (Screen::Settings, "*  Настройки"),
+                    (Screen::Help, "?  Инструкция"),
                 ] {
                     let item = egui::SelectableLabel::new(self.screen == screen, name);
                     if ui.add_sized([188.0, 36.0], item).clicked() {
                         self.screen = screen;
                     }
                 }
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                    let mode = if self.key_present {
+                        "● ключ DeepSeek задан"
+                    } else {
+                        "○ локальный режим"
+                    };
+                    ui.label(RichText::new(mode).monospace().size(11.0));
+                    ui.label(
+                        RichText::new(self.platform_name)
+                            .monospace()
+                            .size(11.0)
+                            .color(MUTED),
+                    );
+                    crate::components::ascii(ui, "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄", 11.0, BORDER);
+                });
             });
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(BG).inner_margin(32.0))
             .show(ctx, |ui| {
+                let area = ui.max_rect().expand(32.0);
+                let mut y = area.top() + 12.0;
+                while y < area.bottom() {
+                    let mut x = area.left() + 12.0;
+                    while x < area.right() {
+                        ui.painter().circle_filled(egui::pos2(x, y), 0.8, BORDER);
+                        x += 24.0;
+                    }
+                    y += 24.0;
+                }
                 egui::ScrollArea::vertical()
                     .id_source(self.screen as u8)
                     .auto_shrink([false; 2])
                     .show(ui, |ui| {
-                        ui.set_max_width(900.0);
+                        ui.set_max_width(1040.0);
                         match self.screen {
                             Screen::New => views::upload(self, ui),
                             Screen::Report => views::report(self, ui),

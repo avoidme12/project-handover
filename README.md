@@ -12,9 +12,13 @@ Desktop-приложение на Rust/egui. Оба используют одн�
 
 ![Экран «Новый анализ»](docs/screenshots/01-new-analysis.png)
 
-| Новый анализ | Отчёт (детерминированный) | Отчёт (DeepSeek AI) | Настройки | Инструкция |
-|---|---|---|---|---|
-| ![Новый анализ](docs/screenshots/01-new-analysis.png) | ![Отчёт](docs/screenshots/02-report.png) | ![Отчёт DeepSeek AI](docs/screenshots/04-report-deepseek-ai.png) | ![Настройки](docs/screenshots/03-settings.png) | ![Инструкция](docs/screenshots/05-help.png) |
+| Новый анализ | Отчёт | Настройки | Инструкция |
+|---|---|---|---|
+| ![Новый анализ](docs/screenshots/01-new-analysis.png) | ![Отчёт](docs/screenshots/02-report.png) | ![Настройки](docs/screenshots/03-settings.png) | ![Инструкция](docs/screenshots/05-help.png) |
+
+> Оформление Desktop — тёмная тема из `project-handover-dark.zip`: тёмная
+> палитра, моноширинные ASCII-иллюстрации, карточки с уголками, точечная
+> сетка и текстовые шкалы готовности (см. `DESIGN_INTEGRATION.md` §8).
 
 ## Установка одной командой
 
@@ -131,6 +135,7 @@ project-handover/
 ├── DESIGN_INTEGRATION.md          # что было в ZIP дизайнера и как это интегрировано
 ├── TECHNICAL_ARCHITECTURE.md      # архитектура, алгоритмы, безопасность, тесты
 ├── project-handover.zip           # исходный архив дизайнера (сохранён без изменений)
+├── project-handover-dark.zip      # архив с тёмной темой (интегрирована, §8 DESIGN_INTEGRATION.md)
 └── README.md
 ```
 

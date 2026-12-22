@@ -472,7 +472,12 @@ Option<AnalysisReport>`, раскрытые пункты `open: HashSet<String>`
 - `views/report.rs` — отчёт (см. §3.2).
 - `views/settings.rs` — настройки и управление API-ключом (см. §3.3).
 - `views/help.rs` — встроенная пошаговая инструкция (см. §3.4).
-- `theme.rs`, `components/mod.rs` — сохранённый визуальный слой.
+- `theme.rs`, `components/mod.rs` — визуальный слой: тёмная тема из
+  `project-handover-dark.zip` (палитра `BG/PANEL/SURFACE/TEXT/MUTED/BORDER`,
+  `RADIUS = 4`, `Visuals::dark()`), ASCII-компоненты (`ascii`, `meter`,
+  карточки с уголками, ASCII-заголовки, шкала под кругом готовности), сайдбар
+  с ASCII-логотипом, индикатором режима и точечная сетка в центральной панели
+  (см. `DESIGN_INTEGRATION.md` §8).
 
 Методы `App::save_api_key`, `App::delete_api_key`, `App::refresh_key_status`
 вызывают `handover_platform` и `handover_ai::{api_key_source, load_dotenv}`;
