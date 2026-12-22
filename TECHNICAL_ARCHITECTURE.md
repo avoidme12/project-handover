@@ -29,17 +29,20 @@ Handover AI оценивает **комплектность и достаточ�
 ```
 project-handover/
 ├── Cargo.toml                 # workspace: 5 крейтов
+├── install.sh                 # установка одной командой: Linux / macOS
+├── install.ps1 / install.cmd  # установка одной командой: Windows
 ├── crates/
 │   ├── core/                  # handover-core: бизнес-логика (без GUI/CLI/HTTP)
-│   ├── ai/                    # handover-ai: DeepSeek (reqwest, Tokio, rustls)
+│   ├── ai/                    # handover-ai: DeepSeek (reqwest, Tokio, rustls) и выбор ключа
 │   ├── cli/                   # handover-cli → бинарник `handover`
 │   ├── desktop/               # handover-desktop: egui/eframe
-│   └── platform/              # handover-platform: пути ОС и настройки
+│   └── platform/              # handover-platform: пути ОС, настройки и хранилище ключа
 ├── assets/
 │   ├── examples/              # full.json, incomplete.json, unclear.json
-│   └── fonts/                 # DejaVuSans.ttf (fallback для символов дизайна)
+│   ├── fonts/                 # DejaVuSans.ttf (fallback для символов дизайна)
+│   └── icon.svg               # иконка для ярлыка приложения
 ├── docs/screenshots/          # реальные скриншоты Desktop
-├── tests/                     # см. §11 (интеграционные тесты лежат в крейтах)
+├── tests/README.md            # где лежат тесты (см. §11)
 ├── .github/workflows/ci.yml
 ├── DESIGN_INTEGRATION.md
 ├── TECHNICAL_ARCHITECTURE.md
@@ -51,10 +54,11 @@ project-handover/
 ```
 handover-cli ──────┬──► handover-core
                    ├──► handover-ai ──► handover-core
-                   └──► handover-platform ──► handover-core
+                   │        └────────► handover-platform ──► handover-core
+                   └──► handover-platform
 
 handover-desktop ──┬──► handover-core
-                   ├──► handover-ai
+                   ├──► handover-ai ──► handover-platform
                    └──► handover-platform
 
 handover-core      # зависит только от serde, serde_json, chrono, thiserror, async-trait
@@ -62,9 +66,10 @@ handover-core      # зависит только от serde, serde_json, chrono,
 
 - `handover-core` не знает о GUI, CLI, HTTP и DeepSeek. Он работает с трейтом
   `AiProvider`.
-- `handover-ai` реализует `AiProvider` для DeepSeek и зависит от контрактных
-  типов Core.
-- `handover-platform` не содержит секретов и хранит только `AppSettings`.
+- `handover-ai` реализует `AiProvider` для DeepSeek, зависит от контрактных
+  типов Core и читает сохранённый ключ через `handover-platform`.
+- `handover-platform` хранит `AppSettings` и (отдельно) `StoredCredentials`;
+  `Debug` учётных данных маскирует ключ.
 - Циклов зависимостей нет.
 
 ### Версии и ключевые зависимости
@@ -72,7 +77,7 @@ handover-core      # зависит только от serde, serde_json, chrono,
 | Крейт | Зависимости |
 |---|---|
 | core | serde, serde_json, chrono, thiserror, async-trait |
-| ai | reqwest 0.12 (`json`, `rustls-tls`), tokio (`time`), dotenvy, tracing, serde, serde_json, thiserror, async-trait, handover-core |
+| ai | reqwest 0.12 (`json`, `rustls-tls`), tokio (`time`), dotenvy, tracing, serde, serde_json, thiserror, async-trait, handover-core, handover-platform |
 | cli | clap 4 (derive), tokio (`rt`, `macros`, `time`), anyhow, tracing, tracing-subscriber, serde_json, handover-core/ai/platform |
 | desktop | eframe `=0.27.2`, rfd 0.14 (`gtk3` на Linux), chrono, tokio (`rt`), handover-core/ai/platform |
 | platform | serde, serde_json, thiserror, handover-core |
@@ -273,11 +278,26 @@ pub trait AiProvider: Send + Sync {
 
 | Переменная | Обязательна | По умолчанию | Описание |
 |---|---|---|---|
-| `DEEPSEEK_API_KEY` | да (для AI) | — | ключ; читается из окружения/`.env`, не логируется |
+| `DEEPSEEK_API_KEY` | да (для AI) | — | ключ; читается из окружения/`.env`; при отсутствии используется сохранённый локальный ключ |
 | `DEEPSEEK_BASE_URL` | нет | `https://api.deepseek.com` | базовый URL OpenAI-совместимого API |
 | `DEEPSEEK_MODEL` | нет | `deepseek-chat` | модель |
 | `DEEPSEEK_TIMEOUT_SECS` | нет | `60` | тайм-аут запроса, 1..=600 |
 | `DEEPSEEK_MAX_RETRIES` | нет | `2` | повторные попытки, 0..=5 |
+
+**Источники ключа (в порядке приоритета):**
+
+1. `DEEPSEEK_API_KEY` в окружении или `.env` (`handover_ai::load_dotenv()`
+   вызывается при старте CLI и Desktop);
+2. локальное хранилище `<config_dir>/credentials.json`, которое заполняется
+   в Desktop: «Настройки» → «DeepSeek API» → «Сохранить ключ»
+   (`handover_platform::save_stored_api_key`).
+
+`DeepSeekConfig::from_env()` читает только окружение;
+`DeepSeekConfig::from_env_or_store()` и `DeepSeekClient::from_env_or_store()`
+сначала берут переменную окружения, затем сохранённый ключ. Именно
+`from_env_or_store()` используется CLI и Desktop. `handover_ai::api_key_source()`
+возвращает `Some(ApiKeySource::Environment | Stored)` либо `None`,
+`api_key_present()` — есть ли ключ. Сам ключ эти функции не возвращают.
 
 `DeepSeekConfig` не реализует `Serialize`; его `Debug` печатает
 `api_key: "<redacted>"`. Публичного геттера ключа нет. `DeepSeekClient::new`
@@ -408,16 +428,25 @@ Desktop и CLI всегда показывают фактический режи
 
 ### 6.1. Состояние и экраны
 
-`App` хранит: `screen` (`New`, `Report`, `Settings`), поля проекта, папку,
-ручной текст, список `Doc`, `preview` (индекс раскрытого материала),
+`App` хранит: `screen` (`New`, `Report`, `Settings`, `Help`), поля проекта,
+папку, ручной текст, список `Doc`, `preview` (индекс раскрытого материала),
 `running: Option<AnalysisTask>`, `error`, `notice`, `report:
 Option<AnalysisReport>`, раскрытые пункты `open: HashSet<String>`, фильтры
-`status`/`priority`, настройки и статус ключа (bool).
+`status`/`priority`, настройки, выбранный формат экспорта, а также состояние
+ключа: `key_present: bool`, `key_source: Option<ApiKeySource>`,
+`stored_key_present: bool` и поле ввода `api_key_input: String` (очищается
+после сохранения; в состояние ключ не копируется).
 
 - `views/upload.rs` — создание анализа (см. DESIGN_INTEGRATION.md §3.1).
 - `views/report.rs` — отчёт (см. §3.2).
-- `views/settings.rs` — настройки (см. §3.3).
+- `views/settings.rs` — настройки и управление API-ключом (см. §3.3).
+- `views/help.rs` — встроенная пошаговая инструкция (см. §3.4).
 - `theme.rs`, `components/mod.rs` — сохранённый визуальный слой.
+
+Методы `App::save_api_key`, `App::delete_api_key`, `App::refresh_key_status`
+вызывают `handover_platform` и `handover_ai::{api_key_source, load_dotenv}`;
+ключ не пишется в `settings.json`, логи или отчёт. В поле ввода используется
+`TextEdit::password(true)`, после сохранения поле очищается.
 
 ### 6.2. Асинхронный анализ
 
@@ -429,7 +458,7 @@ App::start:
   mpsc::channel()
   std::thread::spawn ──────────────────► current_thread Tokio runtime
   running = Some(task)                     analyze(project, options, ai).await
-                                           (DeepSeekClient::from_env при need_ai)
+                                           (DeepSeekClient::from_env_or_store при need_ai)
 update():
   poll_analysis(): try_recv() ◄────────── sender.send(Result<AnalysisReport, String>)
   Empty → request_repaint_after(50 ms)
@@ -462,13 +491,32 @@ update():
   материалы: дубликаты по имени пропускаются с сообщением.
 - В отчёте доступен выбор формата экспорта (Markdown / JSON / TXT): он
   задаёт имя файла и первый фильтр в диалоге; формат определяется
-  расширением сохранённого файла, а при его отсутствии — выбранным форматом
-  с автоматическим добавлением расширения. Неподдерживаемое расширение —
-  ошибка без записи файла.
+  расширением сохранённого файла (`.json` → `render_json`, `.md`/`.markdown`
+  → `render_markdown`, `.txt`/`.text` → `render_text`), а при отсутствии
+  расширения — выбранным форматом с автоматическим добавлением расширения.
+  Неподдерживаемое расширение — ошибка без записи файла.
 - Содержимое материалов не исполняется и не интерпретируется как код.
-- Экспорт: расширение выбранного файла определяет формат (`.json` →
-  `render_json`, `.md`/`.markdown`/без расширения → `render_markdown`,
-  `.txt`/`.text` → `render_text`); иные расширения отклоняются сообщением.
+
+### 6.4. Установка и встроенная инструкция
+
+- `install.sh` (Linux/macOS): проверяет/устанавливает Rust через rustup,
+  проверяет системные библиотеки (`pkg-config`: `gtk+-3.0`, `xkbcommon`,
+  `x11`, `wayland-client`, `xcb`) и при необходимости ставит пакеты через
+  `apt-get`/`dnf`/`pacman` (с `sudo`), собирает
+  `cargo build --release --locked -p handover-cli -p handover-desktop`,
+  устанавливает бинарники в `$PREFIX/bin` (по умолчанию `~/.local/bin`),
+  на Linux создаёт `.desktop`-ярлык и иконку (`assets/icon.svg`), проверяет
+  `handover --version`. Флаги: `--no-deps`, `--skip-build`, `--prefix DIR`,
+  `--launch`, `--help`. Скрипт не читает и не копирует `.env`/ключи.
+- `install.ps1` (Windows): при отсутствии Rust скачивает и запускает
+  `rustup-init.exe`, собирает те же release-бинарники, копирует их в
+  `%LOCALAPPDATA%\HandoverAI\bin`, добавляет каталог в пользовательский
+  `PATH`, создаёт ярлык в меню «Пуск»; `-SkipBuild`, `-Prefix`. `install.cmd`
+  запускает PowerShell-скрипт двойным щелчком.
+- Экран «Инструкция» (`views/help.rs`) содержит пошаговую памятку: получение
+  и сохранение ключа, подготовка материалов, запуск анализа, разбор отчёта,
+  экспорт, установка; кнопки «Открыть TaskFlow API», «Настройки DeepSeek»,
+  «Новый анализ» функциональны.
 
 ## 7. Platform (`crates/platform`)
 
@@ -489,16 +537,30 @@ update():
 - Чистые функции `*_from(...)` в `linux.rs`, `windows.rs`, `macos.rs`
   компилируются на всех платформах и покрыты тестами; выбор активного
   модуля — через `#[cfg(target_os = ...)]`.
-- API-ключи в настройках не хранятся.
+- **Хранилище API-ключа:** `<config_dir>/credentials.json`
+  (`{ "api_key": "..." }`) — отдельный от `settings.json` файл.
+  - `save_stored_api_key(_to)`: проверяет ключ (не пустой, без пробелов и
+    управляющих символов), создаёт каталоги, пишет временный файл
+    `.credentials.json.tmp` через `OpenOptionsExt::mode(0o600)` на Unix (на
+    остальных ОС — обычная запись) и атомарно переименовывает поверх
+    целевого; при ошибке удаляет временный файл. Права `0600` сохраняются и
+    при перезаписи.
+  - `load_stored_api_key(_from)`: отсутствующий/пустой файл → `Ok(None)`;
+    некорректный JSON → `PlatformError::Serde`.
+  - `delete_stored_api_key(_at)`: возвращает `true`, если файл был удалён.
+  - `StoredCredentials` реализует `Debug` с `api_key: "<redacted>"`.
+- API-ключи в `settings.json` не хранятся; `settings.json` не содержит
+  секретов.
 
 ## 8. Безопасность
 
 | Требование | Реализация |
 |---|---|
-| Секреты не в репозитории | `.env` в `.gitignore`, есть только `.env.example` с пустым ключом; в коде ключей нет |
-| Ключ не в отчётах | в `AnalysisReport` нет полей ключа/запроса/сырого ответа |
-| Ключ не в UI | Desktop показывает только `key_present: bool`, модель и URL |
-| Ключ не в логах | `Debug` конфига/клиента маскирует ключ; ошибки и `tracing` не содержат заголовков; тесты проверяют отсутствие ключа в ошибках |
+| Секреты не в репозитории | `.env` в `.gitignore`, есть только `.env.example` с пустым ключом; в коде ключей нет; `credentials.json` хранится вне репозитория в каталоге конфигурации пользователя |
+| Ключ не в отчётах | в `AnalysisReport` нет полей ключа/запроса/сырого ответа; тесты проверяют отсутствие сохранённого ключа в выводе CLI |
+| Ключ не в UI | ключ вводится в поле `TextEdit::password(true)`, после сохранения поле очищается; в интерфейсе видны только источник ключа (`Environment`/`Stored`), модель и URL |
+| Локальное хранение ключа | `credentials.json`: права `0600` на Unix, атомарная запись через временный файл, валидация ключа, `Debug` с `<redacted>`; кнопка удаления в настройках |
+| Ключ не в логах | `Debug` конфига, клиента и `StoredCredentials` маскирует ключ; ошибки и `tracing` не содержат заголовков; тесты проверяют отсутствие ключа в ошибках |
 | Пользовательский код не выполняется | материалы только читаются как текст и анализируются |
 | Ограничение размера файлов | 512 КиБ на материал, 64 материала, 8 МиБ на входной JSON, 512 КиБ на ответ API |
 | Валидация входных данных | serde-схема + `validate_project` (поля, пустые значения, дубликаты, лимиты) |
@@ -516,8 +578,9 @@ update():
 - CLI: `anyhow` с контекстом; пользователю выводится причина и код выхода 1.
 - Desktop: ошибки чтения файлов, валидации, фоновой задачи и экспорта
   показываются в карточке `state`/строке уведомления.
-- Platform: `PlatformError::{Io, Serde}`; Desktop при ошибке загрузки
-  настроек откатывается к значениям по умолчанию и показывает уведомление.
+- Platform: `PlatformError::{Io, Serde, InvalidInput}`; Desktop при ошибке
+  загрузки настроек откатывается к значениям по умолчанию, а ошибки
+  сохранения/удаления ключа показывает в уведомлении настроек.
 
 ## 10. Демонстрационные сценарии
 
@@ -534,20 +597,25 @@ update():
 
 ## 11. Тестирование
 
-`cargo test --workspace` — 68 тестов, реальные платные API не вызываются.
+`cargo test --workspace` — 74 теста, реальные платные API не вызываются.
 
 | Крейт | Тестов | Что покрыто |
 |---|---|---|
 | `handover-core` | 31 | чек-лист и уникальность правил; валидация (пустые значения, дубликаты, лимиты); полный/неполный/неоднозначный примеры; TaskFlow; проверка содержимого, а не имён; раздело-зависимая проверка; игнорирование заголовков внутри ```-блоков; противоречия и оговорки (включая `known_issues`); версии зависимостей; стабильность и отсутствие округления (включая нормализацию `-0.0`); формула готовности и веса; сортировка/группировка; JSON round-trip и экспорт; ограничения AI-контекста; приём/отклонение ответа AI; значения по умолчанию для `present` с пустыми `impact`/`recommendation`; частичный резерв; fallback при ошибке/отсутствии провайдера/полностью невалидном ответе; детерминированный режим не вызывает провайдера; сериализация enum'ов |
-| `handover-ai` | 16 | маскирование ключа в `Debug`; пустой/невалидный ключ; локальный mock HTTP-сервер: повтор после 500, отсутствие повтора после 401, исчерпание повторов, отсутствие повтора при невалидном JSON, fenced JSON, тайм-аут, сетевая ошибка; отсутствие ключа в текстах ошибок; состав запроса; защита от prompt injection в промптах; парсер JSON (валидный, fenced, обёрнутый, пустой, невалидный, неизвестный статус, `null` в текстовых полях/`issue`/`evidence`, пропуск некорректного пункта при сохранении валидных) |
-| `handover-cli` | 13 | `--help`/`--version`; `checklist` в трёх форматах; `example` и совпадение с `assets/examples`; полный пример и совпадение отчёта CLI с Core Engine (тот же движок, что у Desktop); неполный/неоднозначный примеры; экспорт `.json`/`.md`/`.txt` и совпадение с рендерерами Core; приоритет `--format`; ошибка неизвестного расширения; `--mode ai` без ключа → `ai_fallback`; чистый JSON в stdout; ошибки входных данных (нет файла, битый JSON, пустой материал, не-UTF-8, слишком большой файл); настройки по умолчанию |
+| `handover-ai` | 18 | маскирование ключа в `Debug`; пустой/невалидный ключ; выбор ключа (`from_sources`: приоритет переменной окружения, fallback на сохранённый ключ, отсутствие ключа, маскирование обоих ключей); подписи `ApiKeySource`; локальный mock HTTP-сервер: повтор после 500, отсутствие повтора после 401, исчерпание повторов, отсутствие повтора при невалидном JSON, fenced JSON, тайм-аут, сетевая ошибка; отсутствие ключа в текстах ошибок; состав запроса; защита от prompt injection в промптах; парсер JSON (валидный, fenced, обёрнутый, пустой, невалидный, неизвестный статус, `null` в текстовых полях/`issue`/`evidence`, пропуск некорректного пункта при сохранении валидных) |
+| `handover-cli` | 14 | `--help`/`--version`; `checklist` в трёх форматах; `example` и совпадение с `assets/examples`; полный пример и совпадение отчёта CLI с Core Engine (тот же движок, что у Desktop); неполный/неоднозначный примеры; экспорт `.json`/`.md`/`.txt` и совпадение с рендерерами Core; приоритет `--format`; ошибка неизвестного расширения; `--mode ai` без ключа → `ai_fallback`; чистый JSON в stdout; ошибки входных данных (нет файла, битый JSON, пустой материал, не-UTF-8, слишком большой файл); настройки по умолчанию; использование сохранённого `credentials.json` без переменной окружения (AI вызывается, но закрытый локальный порт даёт `ai_fallback`, ключ не попадает в отчёт) |
 | `handover-desktop` | 3 | вспомогательные функции без GUI: уникальные имена ручных материалов после удаления; рекурсивный сбор файлов папки (граница глубины, скрытые и служебные каталоги); экспорт отчёта (формат по расширению/выбранному формату, дописывание расширения, ошибка неподдерживаемого расширения) |
-| `handover-platform` | 5 | пути XDG/Windows/macOS; round-trip настроек; значения по умолчанию; ошибка некорректного файла настроек |
+| `handover-platform` | 8 | пути XDG/Windows/macOS; round-trip настроек; значения по умолчанию; ошибка некорректного файла настроек; round-trip сохранённого API-ключа и удаление; права `0600` на Unix; валидация ключа (пустой, пробелы, управляющие символы); маскирование `StoredCredentials` в `Debug` и ошибка битого файла |
 
 Дополнительно Desktop проверен вручную под Xvfb на Linux (см.
 DESIGN_INTEGRATION.md §7): запуск, загрузка демо, просмотр, анализ, отчёт,
 раскрытие, фильтр, настройки, экспорт в файл, повтор, загрузка из папки,
-удаление. Автоматических UI-тестов Desktop в MVP нет.
+удаление, экран «Инструкция», ввод/сохранение/удаление API-ключа в
+«Настройках» (файл `credentials.json` создаётся с правами `600`, ключ после
+сохранения не отображается). `./install.sh` проверен полностью: release-сборка,
+установка в `~/.local/bin`, `.desktop`-ярлык и иконка, `handover --version`;
+также проверены флаги `--no-deps --skip-build --prefix`. Автоматических
+UI-тестов Desktop в MVP нет (есть 3 unit-теста вспомогательных функций).
 
 Ручная проверка реального DeepSeek API (ключ передавался только через
 переменную окружения, в репозиторий и `.env` не записывался): для
@@ -564,9 +632,11 @@ DESIGN_INTEGRATION.md §7): запуск, загрузка демо, просм�
 `.github/workflows/ci.yml`:
 
 - job `lint` (ubuntu-latest): `cargo fmt --all -- --check`,
-  `cargo clippy --workspace --all-targets -- -D warnings`;
+  `cargo clippy --workspace --all-targets -- -D warnings`, `bash -n install.sh`
+  и `./install.sh --help`;
 - job `test` (matrix: ubuntu-latest, windows-latest, macos-latest):
-  `cargo build --workspace --all-targets`, `cargo test --workspace`;
+  проверка синтаксиса `install.sh` (Unix) / `install.ps1` (PowerShell Parser на
+  Windows), `cargo build --workspace --all-targets`, `cargo test --workspace`;
 - на Linux ставятся системные зависимости (`libgtk-3-dev`, `libxkbcommon-dev`,
   `libx11-dev`, `libxcb-render0-dev`, `libxcb-shape0-dev`,
   `libxcb-xfixes0-dev`, `libwayland-dev`, `pkg-config`);
@@ -574,22 +644,25 @@ DESIGN_INTEGRATION.md §7): запуск, загрузка демо, просм�
 - кэш Cargo через `Swatinem/rust-cache`.
 
 Фактически локально проверено: **Linux (Kali, rustc 1.100.1)** — сборка,
-68 тестов, clippy, fmt, запуск Desktop под Xvfb, реальный вызов DeepSeek API.
-**Windows и macOS** локально
-не запускались; для них подготовлены CI-сборка и тесты с учётом
-платформенных путей и диалогов. Утверждать проверку на этих ОС без
-результатов CI было бы неверно.
+74 теста, clippy, fmt, запуск Desktop под Xvfb, реальный вызов DeepSeek API,
+полный прогон `./install.sh` и управление ключом в «Настройках».
+**Windows и macOS** локально не запускались; для них подготовлены
+CI-сборка, тесты, платформенные пути/диалоги и скрипты установки (для
+`install.ps1` в CI проверяется только синтаксис). Утверждать проверку на этих
+ОС без результатов CI было бы неверно.
 
 ## 13. Известные ограничения и развитие
 
 - Детерминированные правила — эвристические (ключевые фразы + структура
   разделов); возможны ложные срабатывания на нестандартных формулировках.
   AI-режим снимает это ограничение, но требует ключ и сеть.
-- Глубина сканирования папки — один уровень.
+- Глубина сканирования папки — два уровня вложенности.
 - Поддерживаются только текстовые материалы `.md`, `.txt`, `.json`.
 - Веса пунктов поддержаны в модели и формуле, но не редактируются из UI.
-- Desktop-тесты автоматизированы только на уровне Core/CLI; UI проверяется
-  вручную.
+- Desktop-тесты автоматизированы на уровне Core/CLI и unit-тестов
+  вспомогательных функций; UI проверяется вручную под Xvfb.
+- `install.ps1` и `install.cmd` локально на Windows не запускались (в CI —
+  проверка синтаксиса PowerShell и сборка/тесты проекта).
 - В будущем: настраиваемые веса, история отчётов, сравнение версий,
   английская локализация, дополнительные форматы документов, подписанные
   сборки для трёх ОС.

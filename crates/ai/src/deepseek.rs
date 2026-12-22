@@ -86,14 +86,49 @@ impl DeepSeekConfig {
         }
     }
 
-    /// Прочитать конфигурацию из переменных окружения:
+    /// Прочитать конфигурацию только из переменных окружения:
     /// `DEEPSEEK_API_KEY` (обязательно), `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`,
     /// `DEEPSEEK_TIMEOUT_SECS`, `DEEPSEEK_MAX_RETRIES`.
     pub fn from_env() -> Result<Self, AiError> {
-        let key = std::env::var("DEEPSEEK_API_KEY").unwrap_or_default();
-        if key.trim().is_empty() {
-            return Err(AiError::NotConfigured);
-        }
+        Self::from_sources(crate::env_api_key(), None)
+    }
+
+    /// Прочитать конфигурацию с использованием локального хранилища ключа:
+    /// ключ берётся из `DEEPSEEK_API_KEY`, а если переменной нет — из
+    /// `credentials.json` (сохранённого через настройки Desktop).
+    /// Переменная окружения имеет приоритет. Остальные параметры читаются
+    /// из переменных окружения.
+    pub fn from_env_or_store() -> Result<Self, AiError> {
+        let env_key = crate::env_api_key();
+        let stored_key = if env_key.is_none() {
+            match handover_platform::load_stored_api_key() {
+                Ok(key) => key,
+                Err(error) => {
+                    tracing::warn!(
+                        error = %error,
+                        "не удалось прочитать сохранённый локальный API-ключ DeepSeek"
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        Self::from_sources(env_key, stored_key)
+    }
+
+    /// Собрать конфигурацию из ключа окружения или сохранённого ключа
+    /// с применением остальных переменных окружения.
+    fn from_sources(env_key: Option<String>, stored_key: Option<String>) -> Result<Self, AiError> {
+        let key = env_key
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .or_else(|| {
+                stored_key
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+            })
+            .ok_or(AiError::NotConfigured)?;
         let mut config = Self::new(key);
 
         if let Ok(value) = std::env::var("DEEPSEEK_BASE_URL") {
@@ -170,6 +205,11 @@ impl DeepSeekConfig {
         self.retry_base_delay = delay;
         self
     }
+
+    #[cfg(test)]
+    fn api_key_for_test(&self) -> &str {
+        &self.api_key
+    }
 }
 
 /// Клиент DeepSeek, реализующий [`AiProvider`].
@@ -221,9 +261,14 @@ impl DeepSeekClient {
         Ok(Self { config, http })
     }
 
-    /// Создать клиент по переменным окружения.
+    /// Создать клиент по переменным окружения (без локального хранилища ключа).
     pub fn from_env() -> Result<Self, AiError> {
         Self::new(DeepSeekConfig::from_env()?)
+    }
+
+    /// Создать клиент: ключ из окружения или локального хранилища.
+    pub fn from_env_or_store() -> Result<Self, AiError> {
+        Self::new(DeepSeekConfig::from_env_or_store()?)
     }
 
     /// Конфигурация клиента (без доступа к API-ключу).
@@ -626,6 +671,27 @@ mod tests {
         let debug = format!("{client:?}");
         assert!(debug.contains("<redacted>"));
         assert!(!debug.contains("sk-super-secret-key"));
+    }
+
+    #[test]
+    fn from_sources_prefers_environment_key_and_falls_back_to_stored() {
+        let env_config =
+            DeepSeekConfig::from_sources(Some("sk-env-key".into()), Some("sk-stored-key".into()))
+                .expect("ключ из окружения");
+        assert_eq!(env_config.api_key_for_test(), "sk-env-key");
+
+        let stored_config =
+            DeepSeekConfig::from_sources(Some("   ".into()), Some("sk-stored-key".into()))
+                .expect("сохранённый ключ");
+        assert_eq!(stored_config.api_key_for_test(), "sk-stored-key");
+
+        let missing = DeepSeekConfig::from_sources(None, None).expect_err("ключа нет");
+        assert_eq!(missing, AiError::NotConfigured);
+
+        let debug = format!("{stored_config:?}");
+        assert!(debug.contains("<redacted>"));
+        assert!(!debug.contains("sk-stored-key"));
+        assert!(!debug.contains("sk-env-key"));
     }
 
     #[test]

@@ -12,39 +12,66 @@ Desktop-приложение на Rust/egui. Оба используют одн�
 
 ![Экран «Новый анализ»](docs/screenshots/01-new-analysis.png)
 
-| Отчёт (детерминированный режим) | Отчёт (DeepSeek AI) | Настройки |
-|---|---|---|
-| ![Отчёт](docs/screenshots/02-report.png) | ![Отчёт DeepSeek AI](docs/screenshots/04-report-deepseek-ai.png) | ![Настройки](docs/screenshots/03-settings.png) |
+| Новый анализ | Отчёт (детерминированный) | Отчёт (DeepSeek AI) | Настройки | Инструкция |
+|---|---|---|---|---|
+| ![Новый анализ](docs/screenshots/01-new-analysis.png) | ![Отчёт](docs/screenshots/02-report.png) | ![Отчёт DeepSeek AI](docs/screenshots/04-report-deepseek-ai.png) | ![Настройки](docs/screenshots/03-settings.png) | ![Инструкция](docs/screenshots/05-help.png) |
 
-## Быстрый старт за 60 секунд (Linux)
+## Установка одной командой
+
+**Linux / macOS** (из папки проекта):
 
 ```bash
-cd /home/kali/project-handover
-source "$HOME/.cargo/env"        # если команда cargo ещё не найдена
-cargo run -p handover-desktop    # первая сборка ~1 минута, затем откроется окно
+./install.sh
 ```
 
-1. В окне нажмите **«Открыть TaskFlow API»** — загрузятся два демо-документа
-   (или введите название проекта и добавьте свои файлы/папку).
-2. Нажмите **«Запустить анализ»**. Если в корне есть `.env` с
-   `DEEPSEEK_API_KEY`, используется DeepSeek AI (обычно 5–30 секунд); без
-   ключа — детерминированный режим (мгновенно). Фактический режим всегда
-   указан в шапке отчёта.
-3. В отчёте: фильтры по статусу/приоритету, клик по карточке раскрывает
-   причину, обнаруженную проблему, последствия, рекомендацию и подтверждение.
-   Формат экспорта (Markdown/JSON/TXT) выбирается рядом с кнопкой
-   **«Экспорт отчёта»**.
-4. **«Настройки»** — режим анализа по умолчанию и проверка наличия ключа
-   (сам ключ в интерфейсе не показывается).
+**Windows** (PowerShell из папки проекта; можно также дважды щёлкнуть `install.cmd`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Скрипт сам проверит/установит Rust и системные зависимости (Linux), соберёт
+release-версии, установит `handover` и `handover-desktop` в `~/.local/bin`
+(Windows — в `%LOCALAPPDATA%\HandoverAI\bin`), добавит ярлык «Handover AI»
+в меню приложений (Linux — `.desktop` + иконка, Windows — меню «Пуск»).
+После установки:
+
+```bash
+handover-desktop    # Desktop (или ярлык «Handover AI» в меню приложений)
+handover --help     # CLI
+```
+
+Опции `install.sh`: `--no-deps` (не устанавливать системные пакеты),
+`--skip-build` (использовать готовые бинарники из `target/release`),
+`--prefix DIR` (каталог установки), `--launch` (запустить Desktop сразу).
+
+## Быстрый старт за 60 секунд
+
+1. Запустите Desktop: `handover-desktop` (после `./install.sh`) или из
+   исходников — `cd /home/kali/project-handover && cargo run -p handover-desktop`
+   (если `cargo` не найден: `source "$HOME/.cargo/env"`).
+2. При желании добавьте API-ключ DeepSeek прямо в приложении:
+   **«Настройки» → «DeepSeek API» → вставить ключ → «Сохранить ключ»**.
+   Без ключа всё работает в детерминированном режиме.
+3. Откройте **«Инструкция»** в левом меню — там пошаговая памятка
+   (ключ, материалы, анализ, отчёт, экспорт, установка).
+4. Для проверки за минуту: **«Открыть TaskFlow API»** → **«Запустить анализ»**.
+   С ключом используется DeepSeek AI (обычно 5–30 секунд), без ключа —
+   детерминированная проверка (мгновенно). Фактический режим всегда указан
+   в шапке отчёта.
+5. В отчёте: фильтры, раскрывающиеся карточки (причина, проблема, последствия,
+   рекомендация, подтверждение), «Повторить анализ» и «Экспорт отчёта»
+   (рядом выбирается формат Markdown / JSON / TXT).
 
 Проверка трёх демо-примеров из терминала:
 
 ```bash
-./target/debug/handover analyze --input assets/examples/full.json --mode deterministic
-./target/debug/handover analyze --input assets/examples/incomplete.json --mode deterministic
-./target/debug/handover analyze --input assets/examples/unclear.json --mode deterministic
+handover analyze --input assets/examples/full.json --mode deterministic
+handover analyze --input assets/examples/incomplete.json --mode deterministic
+handover analyze --input assets/examples/unclear.json --mode deterministic
 ```
 
+(или `./target/debug/handover ...`, если установка не выполнялась).
 Ожидаемый результат: `full.json` — 100% (9/9 present), `incomplete.json` —
 11.11% (1 present, 8 missing), `unclear.json` — 0% (9 unclear).
 
@@ -66,10 +93,11 @@ cargo run -p handover-desktop    # первая сборка ~1 минута, з
 - **Экспорт** отчёта в JSON, Markdown и TXT (CLI и Desktop).
 - **Desktop:** анализ в фоновом потоке (UI не блокируется), выбор файлов и
   папок, drag-and-drop, ручной ввод, просмотр содержимого материалов,
-  удаление, фильтры, раскрытие пунктов, повторный анализ, настройки.
-- **Безопасность:** ключ не хранится в репозитории, не показывается в UI, не
-  попадает в отчёты и логи; лимиты размеров; пользовательский код не
-  исполняется.
+  удаление, фильтры, раскрытие пунктов, повторный анализ, настройки,
+  управление API-ключом DeepSeek и встроенный экран «Инструкция».
+- **Безопасность:** ключ не хранится в репозитории, вводится в защищённом
+  поле и после сохранения не отображается, не попадает в отчёты, экспорт и
+  логи; лимиты размеров; пользовательский код не исполняется.
 - **Кроссплатформенность:** Windows, Linux, macOS (CI-матрица сборки и тестов).
 
 > Готовность — это оценка **комплектности передаваемых материалов**.
@@ -80,15 +108,18 @@ cargo run -p handover-desktop    # первая сборка ~1 минута, з
 ```
 project-handover/
 ├── Cargo.toml / Cargo.lock        # Cargo Workspace (5 крейтов)
+├── install.sh                     # установка одной командой: Linux / macOS
+├── install.ps1 / install.cmd      # установка одной командой: Windows
 ├── crates/
 │   ├── core/                      # handover-core: модели, чек-лист, checker, analyzer, report, demo
-│   ├── ai/                        # handover-ai: DeepSeek-клиент, промпты, разбор JSON
+│   ├── ai/                        # handover-ai: DeepSeek-клиент, промпты, разбор JSON, выбор ключа
 │   ├── cli/                       # handover-cli: бинарник `handover`
-│   ├── desktop/                   # handover-desktop: egui/eframe UI (сохранённый дизайн)
-│   └── platform/                  # handover-platform: пути ОС и settings.json
+│   ├── desktop/                   # handover-desktop: egui/eframe UI (дизайн + «Инструкция»)
+│   └── platform/                  # handover-platform: пути ОС, settings.json, credentials.json
 ├── assets/
 │   ├── examples/                  # full.json, incomplete.json, unclear.json
-│   └── fonts/                     # DejaVuSans.ttf (fallback для символов дизайна)
+│   ├── fonts/                     # DejaVuSans.ttf (fallback для символов дизайна)
+│   └── icon.svg                   # иконка для ярлыка приложения
 ├── docs/screenshots/              # реальные скриншоты Desktop
 ├── tests/README.md                # где лежат тесты
 ├── .github/workflows/ci.yml       # fmt, clippy, build и тесты на Linux/Windows/macOS
@@ -100,6 +131,9 @@ project-handover/
 ```
 
 ## Требования
+
+Обычно ничего устанавливать вручную не нужно: `install.sh` / `install.ps1`
+сами ставят Rust и системные зависимости. Требования при ручной сборке:
 
 - Rust **1.80+** (проверено на `rustc 1.100.1`, stable) и Cargo;
 - Linux (Debian/Ubuntu/Kali): системные библиотеки для egui/GTK3-диалогов:
@@ -126,15 +160,28 @@ rustc --version
 cargo --version
 ```
 
-## Настройка окружения и API-ключ
+## API-ключ DeepSeek
 
-Скопируйте шаблон и при необходимости заполните ключ:
+Ключ нужен только для AI-режима. Его можно задать тремя способами (в порядке
+приоритета):
+
+1. **Переменная окружения `DEEPSEEK_API_KEY`** или файл `.env` в каталоге
+   запуска (Desktop и CLI загружают `.env` из текущего каталога и его
+   родителей).
+2. **Прямо в приложении:** «Настройки» → «DeepSeek API» → вставить ключ →
+   «Сохранить ключ». Ключ хранится локально в `credentials.json` в каталоге
+   конфигурации пользователя:
+   - Linux: `~/.config/handover-ai/credentials.json` (права `600`);
+   - Windows: `%APPDATA%\HandoverAI\credentials.json`;
+   - macOS: `~/Library/Application Support/HandoverAI/credentials.json`.
+   Кнопка «Удалить сохранённый ключ» удаляет файл; этот же ключ использует CLI.
+3. **Не задавать ключ** — тогда работает детерминированный режим (без сети).
+
+Шаблон `.env` (альтернатива для терминала и CI):
 
 ```bash
 cp .env.example .env
 ```
-
-`.env`:
 
 ```dotenv
 DEEPSEEK_API_KEY=ваш_ключ_DeepSeek
@@ -145,14 +192,16 @@ DEEPSEEK_API_KEY=ваш_ключ_DeepSeek
 # DEEPSEEK_MAX_RETRIES=2
 ```
 
-- Ключ берётся из `DEEPSEEK_API_KEY` (переменная окружения или `.env` в
-  рабочем каталоге / его родителях).
-- **Никогда не коммитьте `.env`** — он в `.gitignore`. В репозитории есть
-  только `.env.example` с пустым значением.
-- Без ключа всё работает в детерминированном режиме; Desktop и CLI показывают
-  фактический режим анализа.
-- Ключ не отображается в Desktop, не сохраняется в `settings.json`, не
-  попадает в отчёты, экспорт и логи.
+- Получить ключ: личный кабинет DeepSeek → `platform.deepseek.com` → API keys.
+- Переменная окружения имеет приоритет над сохранённым локальным ключом.
+- **Никогда не коммитьте `.env` и `credentials.json`** — `.env` в
+  `.gitignore`, а `credentials.json` лежит вне репозитория, в каталоге
+  конфигурации пользователя.
+- В Desktop ключ вводится в поле со скрытыми символами, после сохранения поле
+  очищается и ключ больше не отображается; он не пишется в `settings.json`,
+  отчёты, экспорт, историю и логи.
+- Без ключа Desktop и CLI показывают фактический режим анализа
+  (детерминированный или резервный).
 
 ## Запуск CLI
 
@@ -245,11 +294,15 @@ handover example --type unclear
 
 ## Запуск Desktop
 
+После `./install.sh` (или `install.ps1` на Windows) достаточно команды
+`handover-desktop` или ярлыка «Handover AI» в меню приложений. Запуск из
+исходников без установки:
+
 ```bash
 cargo run -p handover-desktop
 ```
 
-Или release-сборка:
+Или release-сборка вручную:
 
 ```bash
 cargo build --release -p handover-desktop
@@ -273,8 +326,15 @@ cargo build --release -p handover-desktop
    выбирается формат (Markdown, JSON, TXT): формат определяет имя файла и
    фильтр в диалоге, а если ввести другое поддерживаемое расширение — оно
    имеет приоритет.
-4. **Настройки:** режим анализа по умолчанию (общий с CLI), наличие
-   `DEEPSEEK_API_KEY` (без показа ключа), путь к `settings.json`.
+4. **Настройки:** режим анализа по умолчанию (общий с CLI); управление
+   ключом DeepSeek — ввод в защищённом поле, «Сохранить ключ», «Удалить
+   сохранённый ключ», «Проверить наличие ключа», индикатор источника ключа
+   (переменная окружения или сохранённый локальный ключ) и пути к
+   `settings.json` / `credentials.json`. Сам ключ после сохранения не
+   отображается.
+5. **Инструкция:** встроенная пошаговая памятка (ключ, материалы, анализ,
+   отчёт, экспорт, установка) с кнопками «Открыть TaskFlow API»,
+   «Настройки DeepSeek» и «Новый анализ».
 
 > На Linux файловые диалоги работают через GTK3 (`libgtk-3-dev`), на Windows и
 > macOS — через нативные диалоги ОС.
@@ -326,8 +386,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-- 68 автоматических тестов: Core (31), AI (16), CLI (13), Desktop (3),
-  Platform (5).
+- 74 автоматических теста: Core (31), AI (18), CLI (14), Desktop (3),
+  Platform (8).
 - Реальные запросы к DeepSeek в тестах **не выполняются**: используется
   локальный mock HTTP-сервер, а также проверяются резервный режим, ошибки,
   тайм-ауты и отсутствие утечки ключа. CLI-тесты запускают бинарник в
@@ -357,17 +417,24 @@ cargo build --release -p handover-cli -p handover-desktop
 `.github/workflows/ci.yml` выполняет:
 
 - `cargo fmt --all -- --check` и `cargo clippy --workspace --all-targets -- -D warnings` (Ubuntu);
+- проверку синтаксиса `install.sh` (`bash -n`) на Unix и `install.ps1`
+  (PowerShell Parser) на Windows;
 - `cargo build --workspace --all-targets` и `cargo test --workspace` на
   **Ubuntu, Windows и macOS** (с установкой системных зависимостей на Linux).
 
 Статус проверки:
 
-- **Linux (Kali, rustc 1.100.1):** сборка, 68 тестов, fmt, clippy, запуск
-  Desktop под Xvfb и ручной сценарий — проверены локально. Реальный вызов
-  DeepSeek API проверен вручную на всех трёх примерах: `mode = "ai"`,
-  `fallback_used = false`, все результаты получены от модели, ключ не попал
-  в отчёт и stderr (ключ передавался только через окружение и в репозитории
-  не хранится).
+- **Linux (Kali, rustc 1.100.1):** сборка, 74 теста, fmt, clippy, запуск
+  Desktop под Xvfb и ручной сценарий — проверены локально. `./install.sh`
+  проверен полностью (release-сборка, установка в `~/.local/bin`, ярлык в
+  меню, `handover --version`). Ввод, сохранение и удаление API-ключа в
+  «Настройках» проверены под Xvfb (файл `credentials.json` создаётся с
+  правами `600`). Реальный вызов DeepSeek API проверен вручную на всех трёх
+  примерах: `mode = "ai"`, `fallback_used = false`, все результаты получены
+  от модели, ключ не попал в отчёт и stderr.
+- **Windows:** `install.ps1` и `install.cmd` подготовлены, но локально не
+  запускались; в CI проверяется синтаксис PowerShell-скрипта и сборка/тесты
+  проекта.
 - **Windows и macOS:** подготовлены платформенные модули путей, нативные
   диалоги и CI-матрица; локальный запуск на этих ОС не выполнялся, поэтому
   до получения зелёного CI его нельзя считать подтверждённым.
@@ -375,9 +442,14 @@ cargo build --release -p handover-cli -p handover-desktop
 ## Безопасность
 
 - Секреты не хранятся в репозитории (`.env` игнорируется, есть только
-  `.env.example`).
-- API-ключ не включается в отчёты, экспорт, настройки, UI и логи; `Debug`
-  конфигурации AI маскирует ключ.
+  `.env.example`; `credentials.json` лежит вне репозитория в каталоге
+  конфигурации пользователя).
+- Введённый в Desktop API-ключ хранится в `credentials.json` (на Unix —
+  `0600`, атомарная запись через временный файл), после сохранения не
+  отображается в интерфейсе и не пишется в `settings.json`. Ключ не
+  включается в отчёты, экспорт и логи; `Debug` конфигурации AI, клиента и
+  `StoredCredentials` маскирует ключ.
+- Без ключа приложение полностью работоспособно в детерминированном режиме.
 - Загруженные материалы не исполняются; поддерживаются только текстовые
   файлы, размеры ограничены.
 - Содержимое материалов считается недоверенным: системный промпт запрещает

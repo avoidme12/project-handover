@@ -53,8 +53,21 @@ fn isolated_home() -> &'static PathBuf {
     })
 }
 
-fn run(args: &[&str]) -> Output {
-    let home = isolated_home();
+/// Каталог конфигурации Handover AI внутри заданного домашнего каталога
+/// (повторяет правила handover-platform для текущей ОС).
+fn config_dir_in(home: &Path) -> PathBuf {
+    if cfg!(target_os = "windows") {
+        home.join("HandoverAI")
+    } else if cfg!(target_os = "macos") {
+        home.join("Library")
+            .join("Application Support")
+            .join("HandoverAI")
+    } else {
+        home.join("handover-ai")
+    }
+}
+
+fn run_in(args: &[&str], home: &Path, extra_env: &[(&str, &str)]) -> Output {
     let mut command = Command::new(binary());
     command
         .args(args)
@@ -73,7 +86,14 @@ fn run(args: &[&str]) -> Output {
         .env("APPDATA", home)
         .env("LOCALAPPDATA", home)
         .env("USERPROFILE", home);
+    for (key, value) in extra_env {
+        command.env(key, value);
+    }
     command.output().expect("запустить handover")
+}
+
+fn run(args: &[&str]) -> Output {
+    run_in(args, isolated_home(), &[])
 }
 
 fn stdout(output: &Output) -> String {
@@ -515,8 +535,8 @@ fn oversized_input_file_is_rejected_before_parsing() {
 fn saved_settings_define_default_mode_for_cli() {
     // Проверяем, что настройки из платформенного каталога используются,
     // если --mode не указан: сохраняем "ai" и получаем резервный режим без ключа.
-    let home = isolated_home();
-    let config_dir = home.join("handover-ai");
+    let home = temp_dir("settings-home");
+    let config_dir = config_dir_in(&home);
     std::fs::create_dir_all(&config_dir).expect("config dir");
     std::fs::write(
         config_dir.join("settings.json"),
@@ -524,23 +544,76 @@ fn saved_settings_define_default_mode_for_cli() {
     )
     .expect("settings");
     let input = example_path(ExampleKind::Full);
-    let output = run(&[
-        "analyze",
-        "--input",
-        &input.to_string_lossy(),
-        "--format",
-        "json",
-    ]);
-    // На Windows/macOS путь конфигурации отличается от XDG-пути, поэтому
-    // проверяем только Linux-ветку; на остальных ОС тест не падает.
-    if output.status.success() {
-        let report: AnalysisReport = serde_json::from_str(&stdout(&output)).expect("JSON отчёта");
-        if cfg!(target_os = "linux") {
-            assert_eq!(report.mode, AnalysisMode::AiFallback);
-        }
-    }
-    // Сбрасываем настройки, чтобы не влиять на другие тесты.
-    let _ = std::fs::remove_file(config_dir.join("settings.json"));
+    let output = run_in(
+        &[
+            "analyze",
+            "--input",
+            &input.to_string_lossy(),
+            "--format",
+            "json",
+        ],
+        &home,
+        &[],
+    );
+    assert_success(&output);
+    let report: AnalysisReport = serde_json::from_str(&stdout(&output)).expect("JSON отчёта");
+    assert_eq!(report.mode, AnalysisMode::AiFallback);
+    assert!(report.mode_details.fallback_used);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn stored_api_key_is_used_by_cli_without_environment_variable() {
+    // Ключ сохранён в credentials.json (как после «Сохранить ключ» в Desktop),
+    // переменной окружения нет. Вместо DeepSeek указываем закрытый локальный
+    // порт: если ключ подхвачен, CLI попытается вызвать AI и сформирует
+    // резервный отчёт ai_fallback (а не обычный deterministic).
+    let home = temp_dir("stored-key-home");
+    let config_dir = config_dir_in(&home);
+    std::fs::create_dir_all(&config_dir).expect("config dir");
+    std::fs::write(
+        config_dir.join("credentials.json"),
+        "{\n  \"api_key\": \"sk-stored-test-key\"\n}\n",
+    )
+    .expect("credentials");
+
+    // Закрытый порт: соединение будет отклонено без реального запроса.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    drop(listener);
+    let base_url = format!("http://{addr}");
+
+    let input = example_path(ExampleKind::Full);
+    let output = run_in(
+        &[
+            "analyze",
+            "--input",
+            &input.to_string_lossy(),
+            "--format",
+            "json",
+        ],
+        &home,
+        &[
+            ("DEEPSEEK_BASE_URL", base_url.as_str()),
+            ("DEEPSEEK_TIMEOUT_SECS", "2"),
+            ("DEEPSEEK_MAX_RETRIES", "0"),
+        ],
+    );
+    assert_success(&output);
+    let report: AnalysisReport = serde_json::from_str(&stdout(&output)).expect("JSON отчёта");
+    assert_eq!(report.mode, AnalysisMode::AiFallback);
+    assert!(report.mode_details.fallback_used);
+    assert_eq!(report.mode_details.provider.as_deref(), Some("deepseek"));
+    let reason = report.mode_details.fallback_reason.as_deref().unwrap_or("");
+    assert!(reason.contains("AI-анализ недоступен"), "{reason}");
+    assert_eq!(report.readiness_percent, 100.0);
+    assert!(report
+        .results
+        .iter()
+        .all(|result| result.source == ResultSource::DeterministicFallback));
+    // Ключ не попадает в отчёт.
+    assert!(!stdout(&output).contains("sk-stored-test-key"));
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]

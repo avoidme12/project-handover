@@ -1749,6 +1749,7 @@ dependencies = [
  "async-trait",
  "dotenvy",
  "handover-core",
+ "handover-platform",
  "reqwest",
  "serde",
  "serde_json",

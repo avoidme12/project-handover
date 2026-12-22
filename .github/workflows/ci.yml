@@ -37,6 +37,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Check install.sh syntax
+        run: |
+          bash -n install.sh
+          ./install.sh --help >/dev/null
+
   test:
     name: Build and test (${{ matrix.os }})
     strategy:
@@ -63,6 +68,23 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Check install.sh syntax (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          bash -n install.sh
+          ./install.sh --help >/dev/null
+
+      - name: Check install.ps1 syntax (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
 
       - name: Build workspace
         run: cargo build --workspace --all-targets

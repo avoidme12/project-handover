@@ -192,7 +192,7 @@ async fn execute_analysis(project: &Project, preference: ModePreference) -> Resu
 
     match preference {
         ModePreference::Deterministic => deterministic().await,
-        ModePreference::Auto => match DeepSeekClient::from_env() {
+        ModePreference::Auto => match DeepSeekClient::from_env_or_store() {
             Ok(client) => {
                 let provider: &dyn AiProvider = &client;
                 analyze(project, AnalysisOptions::with_ai(), Some(provider))
@@ -211,7 +211,7 @@ async fn execute_analysis(project: &Project, preference: ModePreference) -> Resu
                 deterministic().await
             }
         },
-        ModePreference::Ai => match DeepSeekClient::from_env() {
+        ModePreference::Ai => match DeepSeekClient::from_env_or_store() {
             Ok(client) => {
                 let provider: &dyn AiProvider = &client;
                 analyze(project, AnalysisOptions::with_ai(), Some(provider))
