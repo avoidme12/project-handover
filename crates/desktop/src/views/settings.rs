@@ -57,6 +57,13 @@ pub fn settings(app: &mut App, ui: &mut Ui) {
     card(ui, PANEL, |ui| {
         ui.set_width(ui.available_width());
         ui.strong("DeepSeek API");
+        ui.label(
+            RichText::new(
+                "Каждый пользователь использует свой ключ DeepSeek: в приложение не встроен общий ключ. Без ключа работает детерминированный режим.",
+            )
+            .color(MUTED)
+            .size(12.0),
+        );
         match app.key_source {
             Some(ApiKeySource::Environment) => {
                 ui.label("Ключ: используется переменная окружения DEEPSEEK_API_KEY.");
@@ -103,7 +110,7 @@ pub fn settings(app: &mut App, ui: &mut Ui) {
         });
         ui.label(
             RichText::new(
-                "Ключ хранится только локально в credentials.json (права 600 на Unix), не показывается после сохранения и не попадает в отчёты, экспорт и логи. Получить ключ можно в личном кабинете DeepSeek (platform.deepseek.com → API keys).",
+                "Ключ хранится только локально в credentials.json (права 600 на Unix), не показывается после сохранения и не попадает в отчёты, экспорт и логи. Не передавайте свой .env и credentials.json другим людям. Получить ключ можно в личном кабинете DeepSeek (platform.deepseek.com → API keys).",
             )
             .color(MUTED)
             .size(12.0),
