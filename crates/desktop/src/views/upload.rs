@@ -31,30 +31,47 @@ fn extension_of(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
+/// Результат сканирования папки: найденные материалы и описание элементов,
+/// которые не удалось прочитать (они не должны прерывать весь импорт).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct FolderScan {
+    paths: Vec<PathBuf>,
+    skipped: Vec<String>,
+}
+
 /// Собрать поддерживаемые материалы из папки: файлы в корне и в подпапках
 /// до `max_depth` уровней. Скрытые и служебные каталоги пропускаются,
-/// результат детерминированно отсортирован.
-fn collect_material_paths(folder: &Path, max_depth: usize) -> std::io::Result<Vec<PathBuf>> {
-    let mut paths: Vec<PathBuf> = Vec::new();
-    collect_dir(folder, 0, max_depth, &mut paths)?;
-    paths.sort();
-    Ok(paths)
+/// результат детерминированно отсортирован. Нечитаемые вложенные каталоги
+/// не прерывают сканирование: они попадают в `skipped` как предупреждения.
+fn collect_material_paths(folder: &Path, max_depth: usize) -> std::io::Result<FolderScan> {
+    let mut scan = FolderScan::default();
+    // Ошибка чтения самой выбранной папки — фатальна и возвращается наверх.
+    collect_dir(folder, folder, 0, max_depth, &mut scan)?;
+    scan.paths.sort();
+    Ok(scan)
 }
 
 fn collect_dir(
+    root: &Path,
     dir: &Path,
     depth: usize,
     max_depth: usize,
-    out: &mut Vec<PathBuf>,
+    scan: &mut FolderScan,
 ) -> std::io::Result<()> {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .collect();
+    let mut entries: Vec<PathBuf> = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        match entry {
+            Ok(entry) => entries.push(entry.path()),
+            Err(error) => scan
+                .skipped
+                .push(format!("{}: {error}", relative_display(root, dir))),
+        }
+    }
     entries.sort();
     for path in entries {
         if path.is_file() {
             if ALLOWED_EXTENSIONS.contains(&extension_of(&path).as_str()) {
-                out.push(path);
+                scan.paths.push(path);
             }
         } else if path.is_dir() && depth < max_depth {
             let name = path
@@ -65,11 +82,25 @@ fn collect_dir(
             let hidden = name.starts_with('.');
             let skipped = SKIPPED_DIRS.contains(&lower.as_str());
             if !hidden && !skipped {
-                collect_dir(&path, depth + 1, max_depth, out)?;
+                if let Err(error) = collect_dir(root, &path, depth + 1, max_depth, scan) {
+                    // Недоступный подкаталог (например, EACCES) пропускаем,
+                    // продолжая импорт остальных материалов.
+                    scan.skipped
+                        .push(format!("{}: {error}", relative_display(root, &path)));
+                }
             }
         }
     }
     Ok(())
+}
+
+fn relative_display(root: &Path, path: &Path) -> String {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    if relative.as_os_str().is_empty() {
+        ".".to_string()
+    } else {
+        relative.display().to_string()
+    }
 }
 
 /// Подобрать свободное имя для материала, добавленного вручную: после
@@ -86,8 +117,8 @@ fn next_manual_name(docs: &[Doc]) -> String {
 }
 
 fn load_folder(app: &mut App, folder: &Path) {
-    let paths = match collect_material_paths(folder, MAX_SCAN_DEPTH) {
-        Ok(paths) => paths,
+    let scan = match collect_material_paths(folder, MAX_SCAN_DEPTH) {
+        Ok(scan) => scan,
         Err(error) => {
             app.error = Some(format!(
                 "Не удалось открыть папку «{}»: {error}",
@@ -97,18 +128,33 @@ fn load_folder(app: &mut App, folder: &Path) {
         }
     };
 
-    if paths.is_empty() {
-        app.error = Some(format!(
+    if scan.paths.is_empty() {
+        let mut message = format!(
             "В папке «{}» (включая подпапки до {MAX_SCAN_DEPTH} уровней) не найдено файлов Markdown (.md), TXT или JSON.",
             folder.display()
-        ));
+        );
+        if !scan.skipped.is_empty() {
+            message.push_str(&format!(
+                " Пропущены недоступные элементы: {}.",
+                scan.skipped.join("; ")
+            ));
+        }
+        app.error = Some(message);
         return;
+    }
+
+    let mut notes: Vec<String> = Vec::new();
+    if !scan.skipped.is_empty() {
+        notes.push(format!(
+            "пропущены недоступные элементы: {}",
+            scan.skipped.join("; ")
+        ));
     }
 
     let before = app.docs.len();
     app.error = None;
     let mut last_error: Option<String> = None;
-    for path in paths {
+    for path in scan.paths {
         if app.docs.len() >= MAX_MATERIALS {
             last_error = Some(format!("Достигнут лимит материалов ({MAX_MATERIALS})."));
             break;
@@ -118,21 +164,35 @@ fn load_folder(app: &mut App, folder: &Path) {
             last_error = Some(error);
         }
     }
+    if let Some(error) = last_error {
+        notes.push(error);
+    }
 
     let added = app.docs.len() - before;
     if added == 0 {
-        app.error = Some(last_error.unwrap_or_else(|| {
+        let detail = if notes.is_empty() {
             format!(
                 "В папке «{}» не удалось добавить документы.",
                 folder.display()
             )
-        }));
+        } else {
+            format!(
+                "В папке «{}» не удалось добавить документы: {}.",
+                folder.display(),
+                notes.join("; ")
+            )
+        };
+        app.error = Some(detail);
         app.notice.clear();
-    } else if let Some(error) = last_error {
-        app.notice = format!("Из папки добавлено документов: {added}. Замечание: {error}");
-        app.error = None;
     } else {
-        app.notice = format!("Из папки добавлено документов: {added}.");
+        app.notice = if notes.is_empty() {
+            format!("Из папки добавлено документов: {added}.")
+        } else {
+            format!(
+                "Из папки добавлено документов: {added}. Замечание: {}.",
+                notes.join("; ")
+            )
+        };
         app.error = None;
     }
 }
@@ -165,7 +225,10 @@ fn add_file(app: &mut App, path: PathBuf) {
         .iter()
         .any(|doc| doc.name.eq_ignore_ascii_case(&name))
     {
-        app.error = Some(format!("Материал «{name}» уже добавлен."));
+        app.error = Some(format!(
+            "Материал «{name}» уже добавлен (файл {}).",
+            path.display()
+        ));
         return;
     }
     let metadata = match std::fs::metadata(&path) {
@@ -452,8 +515,10 @@ mod tests {
         );
         write_file(&dir.join(".hidden").join("secret.md"), "Скрытый каталог");
 
-        let paths = collect_material_paths(&dir, MAX_SCAN_DEPTH).expect("скан папки");
-        let mut relative: Vec<String> = paths
+        let scan = collect_material_paths(&dir, MAX_SCAN_DEPTH).expect("скан папки");
+        assert!(scan.skipped.is_empty(), "{:?}", scan.skipped);
+        let mut relative: Vec<String> = scan
+            .paths
             .iter()
             .map(|path| {
                 path.strip_prefix(&dir)
@@ -475,6 +540,7 @@ mod tests {
         // Нулевая глубина — только файлы в корне папки.
         let root_only = collect_material_paths(&dir, 0).expect("скан без вложенности");
         let mut root_names: Vec<String> = root_only
+            .paths
             .iter()
             .map(|path| {
                 path.file_name()
@@ -488,6 +554,48 @@ mod tests {
             root_names,
             vec!["README.md".to_string(), "data.json".to_string()]
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_scan_skips_unreadable_subdirectories() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = temp_dir("scan-permissions");
+        write_file(&dir.join("README.md"), "# Readme");
+        write_file(&dir.join("docs").join("guide.md"), "# Guide");
+        let locked = dir.join("docs").join("locked");
+        write_file(&locked.join("secret.md"), "# Недоступный документ");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+            .expect("ограничить права на подкаталог");
+
+        // Под root (или при наличии ACL) каталог всё равно читается —
+        // тогда проверять пропуск недоступного каталога бессмысленно.
+        let unreadable = std::fs::read_dir(&locked).is_err();
+        let scan = collect_material_paths(&dir, MAX_SCAN_DEPTH).expect("скан не должен падать");
+        let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755));
+
+        if unreadable {
+            let mut names: Vec<String> = scan
+                .paths
+                .iter()
+                .map(|path| {
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string()
+                })
+                .collect();
+            names.sort();
+            assert_eq!(names, vec!["README.md".to_string(), "guide.md".to_string()]);
+            assert!(
+                scan.skipped.iter().any(|item| item.contains("locked")),
+                "недоступный каталог должен попасть в предупреждения: {:?}",
+                scan.skipped
+            );
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

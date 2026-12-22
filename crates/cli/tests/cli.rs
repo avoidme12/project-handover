@@ -502,14 +502,53 @@ fn invalid_inputs_fail_with_clear_messages_and_nonzero_exit_code() {
     ]);
     assert!(!output.status.success());
     let message = stderr(&output);
-    assert!(message.contains("Некорректные входные данные"), "{message}");
-    assert!(message.contains("пуст"), "{message}");
+    assert!(
+        message.contains("не удалось сформировать отчёт"),
+        "{message}"
+    );
+    assert!(message.contains("Материал «README.md» пуст"), "{message}");
+    assert_eq!(
+        message.matches("Материал «README.md» пуст").count(),
+        1,
+        "сообщение валидации не должно дублироваться: {message}"
+    );
 
     let not_utf8 = dir.join("binary.json");
     std::fs::write(&not_utf8, [0xff, 0xfe, 0xfd]).expect("записать");
     let output = run(&["analyze", "--input", &not_utf8.to_string_lossy()]);
     assert!(!output.status.success());
     assert!(stderr(&output).contains("UTF-8"), "{}", stderr(&output));
+}
+
+#[test]
+fn duplicate_material_error_is_not_repeated_in_cli_output() {
+    let dir = temp_dir("duplicate");
+    let input = dir.join("dup.json");
+    std::fs::write(
+        &input,
+        r#"{"name":"Demo","materials":[{"name":"A.md","content":"one"},{"name":"A.md","content":"two"}]}"#,
+    )
+    .expect("записать");
+    let output = run(&[
+        "analyze",
+        "--input",
+        &input.to_string_lossy(),
+        "--mode",
+        "deterministic",
+    ]);
+    assert!(!output.status.success());
+    let message = stderr(&output);
+    assert!(message.contains("добавлен несколько раз"), "{message}");
+    assert_eq!(
+        message.matches("добавлен несколько раз").count(),
+        1,
+        "текст ошибки не должен повторяться: {message}"
+    );
+    assert!(
+        !message.contains("Некорректные входные данные"),
+        "{message}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

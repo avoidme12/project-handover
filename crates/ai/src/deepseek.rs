@@ -31,9 +31,12 @@ pub const DEFAULT_MAX_RETRIES: u32 = 2;
 pub const DEFAULT_RETRY_BASE_MS: u64 = 500;
 
 const MAX_ERROR_BODY_CHARS: usize = 300;
+const MAX_ERROR_BODY_BYTES: usize = 8 * 1024;
 const MAX_RESPONSE_BODY_BYTES: usize = 512 * 1024;
+const MAX_MODEL_NAME_CHARS: usize = 100;
 const MAX_RETRIES_LIMIT: u32 = 5;
 const MAX_TIMEOUT_SECS: u64 = 600;
+const MAX_RETRY_AFTER_SECS: u64 = 30;
 
 /// Конфигурация DeepSeek. API-ключ не выводится в `Debug` и не имеет
 /// публичного геттера.
@@ -242,19 +245,22 @@ impl DeepSeekClient {
                 "DEEPSEEK_API_KEY содержит недопустимые символы".to_string(),
             ));
         }
-        if config.base_url.trim().is_empty() {
-            return Err(AiError::Config("не задан базовый URL DeepSeek".to_string()));
-        }
         if config.timeout.is_zero() {
             return Err(AiError::Config(
                 "тайм-аут запроса должен быть больше нуля".to_string(),
             ));
         }
+        let validated_base_url = validate_base_url(&config.base_url)?;
+        let mut config = config;
+        config.base_url = validated_base_url;
 
         let connect_timeout = Duration::from_secs(10).min(config.timeout);
         let http = reqwest::Client::builder()
             .timeout(config.timeout)
             .connect_timeout(connect_timeout)
+            // Запрос содержит Authorization: Bearer с API-ключом, поэтому
+            // редиректы не выполняются: ключ не уйдёт на другой адрес.
+            .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!("handover-ai/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|error| AiError::Config(format!("не удалось создать HTTP-клиент: {error}")))?;
@@ -284,7 +290,7 @@ impl DeepSeekClient {
     }
 
     async fn attempt(&self, body: &ChatRequest<'_>) -> Result<AiProviderResponse, AttemptError> {
-        let response = self
+        let mut response = self
             .http
             .post(self.endpoint())
             .bearer_auth(&self.config.api_key)
@@ -292,12 +298,23 @@ impl DeepSeekClient {
             .json(body)
             .send()
             .await
-            .map_err(|error| AttemptError::Retryable(map_transport_error(&error)))?;
+            .map_err(|error| AttemptError::Retryable {
+                error: map_transport_error(&error),
+                retry_after: None,
+            })?;
 
         let status = response.status();
         if !status.is_success() {
-            let retryable = is_retryable_status(status);
-            let raw = response.text().await.unwrap_or_default();
+            let retryable_status = is_retryable_status(status);
+            let retry_after = retry_after_delay(response.headers());
+            // Тело ошибки читается с жёстким лимитом (8 КиБ), чтобы
+            // некорректный или вредоносный сервер не мог исчерпать память.
+            // Ошибка чтения тела ошибки не должна маскировать исходный
+            // HTTP-статус: в этом случае используем пустое тело.
+            let (raw, _) = read_body_limited(&mut response, MAX_ERROR_BODY_BYTES)
+                .await
+                .unwrap_or_default();
+            let raw = String::from_utf8_lossy(&raw);
             let normalized = raw.split_whitespace().collect::<Vec<_>>().join(" ");
             let message = truncate_chars(&normalized, MAX_ERROR_BODY_CHARS);
             let message = if message.is_empty() {
@@ -312,8 +329,8 @@ impl DeepSeekClient {
                 status: status.as_u16(),
                 message,
             };
-            return Err(if retryable {
-                AttemptError::Retryable(error)
+            return Err(if retryable_status {
+                AttemptError::Retryable { error, retry_after }
             } else {
                 AttemptError::Fatal(error)
             });
@@ -322,29 +339,32 @@ impl DeepSeekClient {
         if let Some(length) = response.content_length() {
             if length > MAX_RESPONSE_BODY_BYTES as u64 {
                 return Err(AttemptError::Fatal(AiError::InvalidResponse(format!(
-                    "ответ API слишком большой: {length} байт"
+                    "ответ API слишком большой: превышен лимит {} КиБ",
+                    MAX_RESPONSE_BODY_BYTES / 1024
                 ))));
             }
         }
-        let raw = response
-            .text()
+        // Тело успешного ответа читается по частям и прерывается сразу при
+        // превышении лимита (512 КиБ), не дожидаясь конца потока.
+        let (raw, truncated) = read_body_limited(&mut response, MAX_RESPONSE_BODY_BYTES)
             .await
-            .map_err(|error| AttemptError::Retryable(map_transport_error(&error)))?;
-        if raw.len() > MAX_RESPONSE_BODY_BYTES {
+            .map_err(|error| AttemptError::Retryable {
+                error: map_transport_error(&error),
+                retry_after: None,
+            })?;
+        if truncated {
             return Err(AttemptError::Fatal(AiError::InvalidResponse(format!(
-                "ответ API слишком большой: {} байт",
-                raw.len()
+                "ответ API слишком большой: превышен лимит {} КиБ",
+                MAX_RESPONSE_BODY_BYTES / 1024
             ))));
         }
 
-        let completion: ChatCompletion = serde_json::from_str(&raw).map_err(|error| {
+        let completion: ChatCompletion = serde_json::from_slice(&raw).map_err(|error| {
             AttemptError::Fatal(AiError::InvalidResponse(format!(
                 "не удалось разобрать ответ API: {error}"
             )))
         })?;
-        let model = completion
-            .model
-            .unwrap_or_else(|| self.config.model.clone());
+        let model = sanitize_model_name(completion.model, &self.config.model);
         let choice = completion.choices.into_iter().next().ok_or_else(|| {
             AttemptError::Fatal(AiError::InvalidResponse(
                 "ответ API не содержит choices".to_string(),
@@ -372,12 +392,15 @@ impl DeepSeekClient {
             match self.attempt(body).await {
                 Ok(response) => return Ok(response),
                 Err(AttemptError::Fatal(error)) => return Err(error),
-                Err(AttemptError::Retryable(error)) => {
+                Err(AttemptError::Retryable { error, retry_after }) => {
                     if attempt >= self.config.max_retries {
                         return Err(error);
                     }
                     let multiplier = 1u32.checked_shl(attempt.min(10)).unwrap_or(u32::MAX);
-                    let delay = self.config.retry_base_delay.saturating_mul(multiplier);
+                    let exponential = self.config.retry_base_delay.saturating_mul(multiplier);
+                    // Retry-After (в секундах) учитывается для 429/503, но
+                    // ограничен сверху, чтобы сервер не мог затянуть ожидание.
+                    let delay = retry_after.unwrap_or(exponential);
                     tracing::warn!(
                         attempt = attempt + 1,
                         max_retries = self.config.max_retries,
@@ -420,8 +443,108 @@ impl AiProvider for DeepSeekClient {
 
 #[derive(Debug)]
 enum AttemptError {
-    Retryable(AiError),
+    Retryable {
+        error: AiError,
+        retry_after: Option<Duration>,
+    },
     Fatal(AiError),
+}
+
+/// Прочитать тело HTTP-ответа по частям, не превышая `limit` байт.
+///
+/// Возвращает `(данные, truncated)`: если поток больше лимита, чтение
+/// немедленно прекращается, а `truncated` равно `true`. Память ограничена
+/// `limit` независимо от заголовка `Content-Length` и длины потока.
+async fn read_body_limited(
+    response: &mut reqwest::Response,
+    limit: usize,
+) -> Result<(Vec<u8>, bool), reqwest::Error> {
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        let remaining = limit.saturating_sub(body.len());
+        if chunk.len() > remaining {
+            body.extend_from_slice(&chunk[..remaining]);
+            return Ok((body, true));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok((body, false))
+}
+
+/// Разобрать `Retry-After` (только целые секунды; HTTP-дата игнорируется).
+/// Значение ограничено сверху `MAX_RETRY_AFTER_SECS`.
+fn retry_after_delay(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
+    let value = headers
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim();
+    let seconds: u64 = value.parse().ok()?;
+    Some(Duration::from_secs(seconds.min(MAX_RETRY_AFTER_SECS)))
+}
+
+/// Проверить базовый URL API: только `https`, либо `http` строго к
+/// `localhost`/loopback-адресу (для локальных тестов и прокси). Логин,
+/// пароль, query и fragment в URL запрещены.
+fn validate_base_url(base_url: &str) -> Result<String, AiError> {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err(AiError::Config("не задан базовый URL DeepSeek".to_string()));
+    }
+    let url = reqwest::Url::parse(trimmed)
+        .map_err(|error| AiError::Config(format!("некорректный базовый URL DeepSeek: {error}")))?;
+    match url.scheme() {
+        "https" => {}
+        "http" => {
+            let host = url.host_str().ok_or_else(|| {
+                AiError::Config("в базовом URL DeepSeek не указан хост".to_string())
+            })?;
+            let host_without_brackets = host.trim_start_matches('[').trim_end_matches(']');
+            let loopback = host.eq_ignore_ascii_case("localhost")
+                || host_without_brackets
+                    .parse::<std::net::IpAddr>()
+                    .map(|address| address.is_loopback())
+                    .unwrap_or(false);
+            if !loopback {
+                return Err(AiError::Config(
+                    "DEEPSEEK_BASE_URL должен использовать https (http допускается только для localhost или loopback-адреса)"
+                        .to_string(),
+                ));
+            }
+        }
+        other => {
+            return Err(AiError::Config(format!(
+                "DEEPSEEK_BASE_URL использует неподдерживаемую схему «{other}»: нужен https"
+            )));
+        }
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(AiError::Config(
+            "DEEPSEEK_BASE_URL не должен содержать логин или пароль".to_string(),
+        ));
+    }
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(AiError::Config(
+            "DEEPSEEK_BASE_URL не должен содержать query-параметры или fragment".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Нормализовать имя модели из ответа API: обрезать пробелы, пустое значение
+/// заменить на модель из конфигурации, длину ограничить 100 символами.
+fn sanitize_model_name(model: Option<String>, fallback: &str) -> String {
+    let value = model
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| fallback.to_string());
+    if value.chars().count() > MAX_MODEL_NAME_CHARS {
+        let mut truncated: String = value.chars().take(MAX_MODEL_NAME_CHARS - 1).collect();
+        truncated.push('…');
+        truncated
+    } else {
+        value
+    }
 }
 
 #[derive(Serialize)]
@@ -565,6 +688,22 @@ mod tests {
 
     impl MockServer {
         fn spawn(responses: Vec<(u16, String)>) -> Self {
+            let raw_responses: Vec<String> = responses
+                .into_iter()
+                .map(|(status, body)| {
+                    let reason = if status == 200 { "OK" } else { "Error" };
+                    format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                })
+                .collect();
+            Self::spawn_raw(raw_responses)
+        }
+
+        /// Сервер, отдающий заранее подготовленные сырые HTTP-ответы
+        /// (например, с `Transfer-Encoding: chunked` или редиректом).
+        fn spawn_raw(raw_responses: Vec<String>) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
             let addr = listener.local_addr().expect("mock server addr");
             listener
@@ -576,7 +715,7 @@ mod tests {
                 let mut requests: Vec<String> = Vec::new();
                 let mut index = 0usize;
                 let started = Instant::now();
-                while index < responses.len() && started.elapsed() < Duration::from_secs(10) {
+                while index < raw_responses.len() && started.elapsed() < Duration::from_secs(10) {
                     if stop_flag.load(Ordering::SeqCst) {
                         break;
                     }
@@ -585,13 +724,7 @@ mod tests {
                             let _ = stream.set_nonblocking(false);
                             let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                             let request = read_http_request(&mut stream);
-                            let (status, body) = &responses[index];
-                            let reason = if *status == 200 { "OK" } else { "Error" };
-                            let response = format!(
-                                "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                                body.len()
-                            );
-                            let _ = stream.write_all(response.as_bytes());
+                            let _ = stream.write_all(raw_responses[index].as_bytes());
                             let _ = stream.flush();
                             requests.push(request);
                             index += 1;
@@ -834,5 +967,166 @@ mod tests {
             .expect_err("network error");
         assert!(matches!(error, AiError::Network(_) | AiError::Timeout));
         assert!(!error.to_string().contains("sk-test-key-123"));
+    }
+
+    #[test]
+    fn base_url_must_be_https_or_loopback_http() {
+        for valid in [
+            "https://api.deepseek.com",
+            "https://api.deepseek.com/v1/",
+            "http://127.0.0.1:8080",
+            "http://localhost:8080",
+            "http://[::1]:8080",
+        ] {
+            let result =
+                DeepSeekClient::new(DeepSeekConfig::new("sk-test-key-123").with_base_url(valid));
+            assert!(result.is_ok(), "URL {valid} должен быть допустим");
+        }
+
+        for invalid in [
+            "http://api.deepseek.com",
+            "http://example.com:8080",
+            "ftp://api.deepseek.com",
+            "https://api.deepseek.com?x=1",
+            "https://api.deepseek.com#frag",
+            "https://user:pass@api.deepseek.com",
+            "not a url",
+            "",
+        ] {
+            let result =
+                DeepSeekClient::new(DeepSeekConfig::new("sk-test-key-123").with_base_url(invalid));
+            assert!(
+                matches!(result, Err(AiError::Config(_))),
+                "URL {invalid:?} должен быть отклонён"
+            );
+        }
+        let error = DeepSeekClient::new(
+            DeepSeekConfig::new("sk-test-key-123").with_base_url("http://api.deepseek.com"),
+        )
+        .expect_err("http к внешнему хосту запрещён");
+        assert!(!error.to_string().contains("sk-test-key-123"));
+    }
+
+    #[tokio::test]
+    async fn redirect_is_not_followed_with_api_key() {
+        let target = MockServer::spawn(vec![(200, chat_response(&payload_json()))]);
+        let redirect = format!(
+            "HTTP/1.1 302 Found\r\nLocation: {}/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            target.url()
+        );
+        let server = MockServer::spawn_raw(vec![redirect]);
+        let client = DeepSeekClient::new(test_config(&server.url(), 2)).expect("client");
+        let error = client
+            .assess(&sample_input())
+            .await
+            .expect_err("редирект не должен выполняться");
+        match error {
+            AiError::Http { status, .. } => assert_eq!(status, 302),
+            other => panic!("ожидалась Http 302, получено: {other:?}"),
+        }
+        assert_eq!(server.finish().len(), 1);
+        assert!(
+            target.finish().is_empty(),
+            "запрос с Authorization не должен уйти на цель редиректа"
+        );
+    }
+
+    #[tokio::test]
+    async fn oversized_chunked_response_is_rejected_without_unbounded_read() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind chunked server");
+        let addr = listener.local_addr().expect("addr");
+        let handle = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let _ = read_http_request(&mut stream);
+                let headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+                if stream.write_all(headers.as_bytes()).is_err() {
+                    return;
+                }
+                // Первый chunk сразу превышает лимит в 512 КиБ.
+                let payload = vec![b'a'; MAX_RESPONSE_BODY_BYTES + 64 * 1024];
+                let prefix = format!("{:x}\r\n", payload.len());
+                let _ = stream.write_all(prefix.as_bytes());
+                let _ = stream.write_all(&payload);
+                let _ = stream.write_all(b"\r\n");
+                let _ = stream.flush();
+                // Если клиент продолжает читать поток, он будет ждать этот
+                // хвост; корректный клиент обязан вернуть ошибку сразу.
+                std::thread::sleep(Duration::from_millis(400));
+                let _ = stream.write_all(b"0\r\n\r\n");
+                let _ = stream.flush();
+            }
+        });
+
+        let config = DeepSeekConfig::new("sk-test-key-123")
+            .with_base_url(format!("http://{addr}"))
+            .with_timeout(Duration::from_secs(5))
+            .with_max_retries(0);
+        let client = DeepSeekClient::new(config).expect("client");
+        let started = Instant::now();
+        let error = client
+            .assess(&sample_input())
+            .await
+            .expect_err("слишком большой ответ должен отклоняться");
+        let elapsed = started.elapsed();
+        assert!(matches!(error, AiError::InvalidResponse(_)), "{error:?}");
+        assert!(error.to_string().contains("слишком большой"), "{error}");
+        assert!(
+            elapsed < Duration::from_millis(250),
+            "чтение должно прерываться при превышении лимита, прошло {elapsed:?}"
+        );
+        let _ = handle.join();
+    }
+
+    #[tokio::test]
+    async fn error_response_body_is_read_with_limit() {
+        let server = MockServer::spawn(vec![(500, "e".repeat(64 * 1024))]);
+        let client = DeepSeekClient::new(test_config(&server.url(), 0)).expect("client");
+        let error = client.assess(&sample_input()).await.expect_err("error");
+        match error {
+            AiError::Http { status, message } => {
+                assert_eq!(status, 500);
+                assert!(message.chars().count() <= MAX_ERROR_BODY_CHARS + 1);
+                assert!(message.trim_end_matches('…').chars().all(|ch| ch == 'e'));
+            }
+            other => panic!("ожидалась Http-ошибка, получено: {other:?}"),
+        }
+        let _ = server.finish();
+    }
+
+    #[test]
+    fn retry_after_header_is_parsed_and_capped() {
+        use reqwest::header::{HeaderMap, HeaderValue, RETRY_AFTER};
+        let mut headers = HeaderMap::new();
+        assert_eq!(retry_after_delay(&headers), None);
+        headers.insert(RETRY_AFTER, HeaderValue::from_static("2"));
+        assert_eq!(retry_after_delay(&headers), Some(Duration::from_secs(2)));
+        headers.insert(RETRY_AFTER, HeaderValue::from_static("999"));
+        assert_eq!(
+            retry_after_delay(&headers),
+            Some(Duration::from_secs(MAX_RETRY_AFTER_SECS))
+        );
+        headers.insert(
+            RETRY_AFTER,
+            HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
+        );
+        assert_eq!(retry_after_delay(&headers), None);
+    }
+
+    #[test]
+    fn response_model_name_is_trimmed_and_limited() {
+        assert_eq!(
+            sanitize_model_name(Some(" deepseek-chat ".into()), "fallback"),
+            "deepseek-chat"
+        );
+        assert_eq!(
+            sanitize_model_name(Some("   ".into()), "fallback"),
+            "fallback"
+        );
+        assert_eq!(sanitize_model_name(None, "fallback"), "fallback");
+        let long = "m".repeat(500);
+        let sanitized = sanitize_model_name(Some(long), "fallback");
+        assert!(sanitized.chars().count() <= MAX_MODEL_NAME_CHARS);
+        assert!(sanitized.ends_with('…'));
     }
 }

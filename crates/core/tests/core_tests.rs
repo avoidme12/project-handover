@@ -138,7 +138,12 @@ fn analyze_rejects_invalid_project_before_running() {
     };
     let error = block_on(analyze(&project, AnalysisOptions::deterministic(), None))
         .expect_err("анализ пустого материала должен вернуть ошибку");
-    assert!(error.to_string().contains("Некорректные входные данные"));
+    let message = error.to_string();
+    assert!(message.contains("Материал «README.md» пуст"), "{message}");
+    assert!(
+        !message.contains("Некорректные входные данные"),
+        "{message}"
+    );
 }
 
 // ---------------------------------------------------------------------------

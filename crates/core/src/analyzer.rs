@@ -49,8 +49,10 @@ impl AnalysisOptions {
 /// Ошибка запуска анализа.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AnalysisError {
-    /// Входные данные проекта не прошли валидацию.
-    #[error("Некорректные входные данные: {0}")]
+    /// Входные данные проекта не прошли валидацию. Ошибка прозрачна
+    /// (`#[error(transparent)]`), чтобы список проблем не дублировался в
+    /// цепочке вывода CLI.
+    #[error(transparent)]
     InvalidProject(#[from] ValidationError),
 }
 

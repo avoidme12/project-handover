@@ -154,18 +154,23 @@ pub fn parse_ai_payload(content: &str) -> Result<AiResponsePayload, AiError> {
             "ответ не содержит ни одного пункта (items пуст)".to_string(),
         ));
     }
-    if items_value.len() > MAX_AI_ITEMS {
-        return Err(AiError::InvalidResponse(format!(
-            "ответ содержит слишком много пунктов: {} (максимум {MAX_AI_ITEMS})",
-            items_value.len()
-        )));
-    }
 
-    let mut items: Vec<AiItemAssessment> = Vec::with_capacity(items_value.len());
+    // Лимит применяется к валидным пунктам: мусорные элементы массива не
+    // должны приводить к отклонению всего ответа. Общий объём ответа и так
+    // ограничен лимитом тела HTTP (512 КиБ).
+    let mut items: Vec<AiItemAssessment> = Vec::new();
     let mut first_error: Option<String> = None;
     for value in items_value {
         match serde_json::from_value::<AiItemAssessment>(value.clone()) {
-            Ok(item) => items.push(item),
+            Ok(item) => {
+                items.push(item);
+                if items.len() > MAX_AI_ITEMS {
+                    return Err(AiError::InvalidResponse(format!(
+                        "ответ содержит слишком много валидных пунктов: {} (максимум {MAX_AI_ITEMS})",
+                        items.len()
+                    )));
+                }
+            }
             Err(error) => {
                 tracing::warn!(
                     error = %error,
@@ -314,6 +319,51 @@ mod tests {
         assert_eq!(payload.items.len(), 1);
         assert_eq!(payload.items[0].id, "project_goal");
         assert_eq!(payload.items[0].status, MaterialStatus::Present);
+    }
+
+    #[test]
+    fn valid_item_limit_ignores_malformed_items() {
+        // 1 валидный + 70 мусорных пунктов: валидный должен сохраниться.
+        let mut raw_items: Vec<serde_json::Value> = vec![serde_json::json!({
+            "id": "project_goal",
+            "status": "present",
+            "reason": "ok",
+            "issue": null,
+            "impact": null,
+            "recommendation": null,
+            "priority": "low",
+            "evidence": ["README.md: цель"]
+        })];
+        for index in 0..70 {
+            raw_items.push(serde_json::json!({
+                "id": format!("bad-{index}"),
+                "status": "broken"
+            }));
+        }
+        let raw = serde_json::json!({ "items": raw_items }).to_string();
+        let payload = parse_ai_payload(&raw).expect("валидный пункт должен сохраниться");
+        assert_eq!(payload.items.len(), 1);
+        assert_eq!(payload.items[0].id, "project_goal");
+
+        // 65 валидных пунктов превышают лимит 64.
+        let valid_items: Vec<serde_json::Value> = (0..=MAX_AI_ITEMS)
+            .map(|index| {
+                serde_json::json!({
+                    "id": format!("item-{index}"),
+                    "status": "present",
+                    "reason": "ok",
+                    "impact": "i",
+                    "recommendation": "r",
+                    "priority": "low",
+                    "evidence": ["e"]
+                })
+            })
+            .collect();
+        let raw = serde_json::json!({ "items": valid_items }).to_string();
+        assert!(matches!(
+            parse_ai_payload(&raw),
+            Err(AiError::InvalidResponse(_))
+        ));
     }
 
     #[test]
