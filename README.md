@@ -17,8 +17,9 @@ Desktop-приложение на Rust/egui. Оба используют одн�
 | ![Новый анализ](docs/screenshots/01-new-analysis.png) | ![Отчёт](docs/screenshots/02-report.png) | ![Настройки](docs/screenshots/03-settings.png) | ![Инструкция](docs/screenshots/05-help.png) |
 
 > Оформление Desktop — тёмная тема из `project-handover-dark.zip`: тёмная
-> палитра, моноширинные ASCII-иллюстрации, карточки с уголками, точечная
-> сетка и текстовые шкалы готовности (см. `DESIGN_INTEGRATION.md` §8).
+> палитра, векторный пиксельный логотип «HAND» (`assets/logo.svg`),
+> моноширинные ASCII-иллюстрации, карточки с уголками, точечная сетка и
+> текстовые шкалы готовности (см. `DESIGN_INTEGRATION.md` §8).
 
 ## Установка одной командой
 
@@ -139,7 +140,8 @@ project-handover/
 │   ├── demo-add/                  # INSTALL.md и TESTING.md для добавления в демо
 │   ├── demo-vague/                # README с неоднозначным содержимым (PixelBoard)
 │   ├── fonts/                     # DejaVuSans.ttf (fallback для символов дизайна)
-│   └── icon.svg, icon.ico         # иконки для ярлыков (Linux / Windows)
+│   ├── icon.svg, icon.ico         # иконки для ярлыков (Linux / Windows)
+│   └── logo.svg                   # векторный логотип «HAND» в сайдбаре
 ├── docs/screenshots/              # реальные скриншоты Desktop
 ├── scripts/check-secrets.sh       # проверка, что секреты не попали в git (CI)
 ├── tests/README.md                # где лежат тесты

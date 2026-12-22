@@ -221,3 +221,25 @@ pub fn state(ui: &mut Ui, title: &str, text: &str, action: &str) -> bool {
         secondary_button(ui, action)
     })
 }
+
+/// Векторный логотип: ровные блоки, не зависят от шрифта.
+pub fn logo(ui: &mut Ui) {
+    const ROWS: [&str; 5] = [
+        "1001 0110 1001 1110",
+        "1001 1001 1101 1001",
+        "1111 1111 1011 1001",
+        "1001 1001 1001 1001",
+        "1001 1001 1001 1110",
+    ];
+    const CELL: f32 = 9.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(19.0 * CELL, 5.0 * CELL), Sense::hover());
+    for (y, row) in ROWS.iter().enumerate() {
+        for (x, pixel) in row.chars().enumerate() {
+            if pixel == '1' {
+                let min = rect.min + vec2(x as f32 * CELL, y as f32 * CELL);
+                let block = eframe::egui::Rect::from_min_size(min, vec2(CELL - 1.0, CELL - 1.0));
+                ui.painter().rect_filled(block, 0.0, TEXT);
+            }
+        }
+    }
+}

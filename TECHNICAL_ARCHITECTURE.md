@@ -40,7 +40,8 @@ project-handover/
 ├── assets/
 │   ├── examples/              # full.json, incomplete.json, unclear.json
 │   ├── fonts/                 # DejaVuSans.ttf (fallback для символов дизайна)
-│   └── icon.svg, icon.ico     # иконки для ярлыков (Linux / Windows)
+│   ├── icon.svg, icon.ico     # иконки для ярлыков (Linux / Windows)
+│   └── logo.svg               # векторный логотип «HAND» (источник components::logo)
 ├── docs/screenshots/          # реальные скриншоты Desktop
 ├── tests/README.md            # где лежат тесты (см. §11)
 ├── .github/workflows/ci.yml
@@ -476,8 +477,9 @@ Option<AnalysisReport>`, раскрытые пункты `open: HashSet<String>`
   `project-handover-dark.zip` (палитра `BG/PANEL/SURFACE/TEXT/MUTED/BORDER`,
   `RADIUS = 4`, `Visuals::dark()`), ASCII-компоненты (`ascii`, `meter`,
   карточки с уголками, ASCII-заголовки, шкала под кругом готовности), сайдбар
-  с ASCII-логотипом, индикатором режима и точечная сетка в центральной панели
-  (см. `DESIGN_INTEGRATION.md` §8).
+  с векторным пиксельным логотипом «HAND» (`assets/logo.svg` →
+  `components::logo`, рисуется прямоугольниками egui), индикатором режима и
+  точечная сетка в центральной панели (см. `DESIGN_INTEGRATION.md` §8).
 
 Методы `App::save_api_key`, `App::delete_api_key`, `App::refresh_key_status`
 вызывают `handover_platform` и `handover_ai::{api_key_source, load_dotenv}`;

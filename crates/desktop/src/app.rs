@@ -393,12 +393,8 @@ impl eframe::App for App {
             .resizable(false)
             .frame(egui::Frame::none().fill(PANEL).inner_margin(16.0))
             .show(ctx, |ui| {
-                crate::components::ascii(
-                    ui,
-                    "█ █ ▄▀█ █▄ █ █▀▄\n█▀█ █▀█ █ ▀█ █▄▀\n█▀█ █ █ █▀▀ █▀█\n▀▀▀ ▀▄▀ ██▄ █▀▄",
-                    14.0,
-                    TEXT,
-                );
+                crate::components::logo(ui);
+                ui.add_space(4.0);
                 ui.label(RichText::new("HANDOVER AI").monospace().strong());
                 ui.label(
                     RichText::new("Project Handover Assistant")
