@@ -408,15 +408,28 @@ pub fn upload(app: &mut App, ui: &mut Ui) {
             }
         });
         if preview == Some(index) {
+            let is_markdown = crate::markdown::is_markdown_name(&doc.name);
             card(ui, PANEL, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(&doc.name).strong());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&doc.name).strong());
+                    if is_markdown {
+                        badge(ui, "Markdown · предпросмотр", false);
+                    } else {
+                        badge(ui, "Исходный текст", false);
+                    }
+                });
                 egui::ScrollArea::vertical()
                     .id_source(("material_preview", index))
-                    .max_height(240.0)
+                    .max_height(380.0)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        ui.label(RichText::new(&doc.text));
+                        ui.set_width(ui.available_width());
+                        if is_markdown {
+                            crate::markdown::render_markdown(ui, &doc.text);
+                        } else {
+                            ui.label(RichText::new(&doc.text).monospace().size(12.5).color(TEXT));
+                        }
                     });
             });
         }
