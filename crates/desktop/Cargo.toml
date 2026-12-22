@@ -1,0 +1,19 @@
+[package]
+name = "handover-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Desktop-приложение Handover AI (egui/eframe)"
+
+[dependencies]
+eframe = "=0.27.2"
+# На Linux используется GTK3-диалог (libgtk-3-dev), без зависимости от xdg-desktop-portal.
+# На Windows и macOS rfd использует нативные диалоги ОС.
+rfd = { version = "0.14", default-features = false, features = ["gtk3"] }
+chrono.workspace = true
+handover-core.workspace = true
+handover-ai.workspace = true
+handover-platform.workspace = true
+tokio = { workspace = true, features = ["rt"] }

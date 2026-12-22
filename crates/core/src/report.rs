@@ -1,0 +1,521 @@
+//! Формирование и экспорт отчёта Handover AI.
+//!
+//! Здесь живут подсчёт статистики, расчёт готовности, сортировка и
+//! группировка проблем, формирование рекомендаций и рендеринг отчёта
+//! в JSON, Markdown и TXT. CLI и Desktop используют эти функции напрямую,
+//! поэтому результаты и экспорт всегда идентичны.
+
+use crate::models::{
+    AnalysisMode, AnalysisReport, AnalysisResult, IssueGroup, MaterialStatus, ModeDetails,
+    Priority, ReadinessBreakdown, RecommendationSummary, ReportVerdict, StatusCounts,
+    READINESS_DISCLAIMER, REPORT_SCHEMA_VERSION,
+};
+use std::fmt::Write as _;
+
+/// Подсчитать статистику по результатам проверки.
+pub fn count_results(results: &[AnalysisResult]) -> StatusCounts {
+    let mut counts = StatusCounts {
+        total: results.len(),
+        ..StatusCounts::default()
+    };
+    for result in results {
+        match result.status {
+            MaterialStatus::Present => counts.present += 1,
+            MaterialStatus::Missing => counts.missing += 1,
+            MaterialStatus::Unclear => counts.unclear += 1,
+        }
+        match result.priority {
+            Priority::Critical => counts.critical += 1,
+            Priority::High => counts.high += 1,
+            Priority::Medium => counts.medium += 1,
+            Priority::Low => counts.low += 1,
+        }
+        if result.required {
+            counts.required_total += 1;
+            match result.status {
+                MaterialStatus::Present => counts.required_present += 1,
+                MaterialStatus::Missing => counts.required_missing += 1,
+                MaterialStatus::Unclear => counts.required_unclear += 1,
+            }
+        }
+    }
+    counts
+}
+
+/// Сформировать итоговый отчёт из результатов проверки.
+///
+/// Результаты сортируются по приоритету (Critical → Low), внутри одного
+/// приоритета проблемы идут раньше выполненных пунктов, сохраняя исходный
+/// порядок чек-листа. Готовность считается по формуле
+/// `Σ весов present / Σ весов всех пунктов × 100%` без округления.
+pub fn build_report(
+    project_name: &str,
+    mode: AnalysisMode,
+    mode_details: ModeDetails,
+    results: Vec<AnalysisResult>,
+) -> AnalysisReport {
+    let mut indexed: Vec<(usize, AnalysisResult)> = results.into_iter().enumerate().collect();
+    indexed.sort_by_key(|(index, result)| {
+        (
+            result.priority.rank(),
+            if result.status == MaterialStatus::Present {
+                1u8
+            } else {
+                0u8
+            },
+            *index,
+        )
+    });
+    let results: Vec<AnalysisResult> = indexed.into_iter().map(|(_, result)| result).collect();
+
+    let counts = count_results(&results);
+    let raw_present_weight: f64 = results
+        .iter()
+        .filter(|result| result.status == MaterialStatus::Present)
+        .map(|result| result.weight)
+        .sum();
+    // Сумма f64 по пустому итератору в Rust равна -0.0; нормализуем к +0.0,
+    // чтобы в JSON и интерфейсе никогда не появлялось «-0%».
+    let present_weight = if raw_present_weight == 0.0 {
+        0.0
+    } else {
+        raw_present_weight
+    };
+    let total_weight: f64 = results.iter().map(|result| result.weight).sum();
+    let readiness_percent = if total_weight > 0.0 && present_weight > 0.0 {
+        present_weight / total_weight * 100.0
+    } else {
+        0.0
+    };
+
+    let readiness = ReadinessBreakdown {
+        readiness_percent,
+        present_weight,
+        total_weight,
+        present_items: counts.present,
+        total_items: counts.total,
+        formula: "Readiness = сумма весов пунктов со статусом present / сумма весов всех пунктов × 100%. Статусы missing и unclear не засчитываются. Вес каждого пункта по умолчанию равен 1, поэтому формула совпадает с долей пунктов present; веса можно настроить в определениях чек-листа.".to_string(),
+        disclaimer: READINESS_DISCLAIMER.to_string(),
+    };
+
+    let verdict = build_verdict(&counts, readiness_percent);
+    let recommendations: Vec<RecommendationSummary> = results
+        .iter()
+        .filter(|result| result.status != MaterialStatus::Present)
+        .map(|result| RecommendationSummary {
+            item_id: result.item_id.clone(),
+            title: result.title.clone(),
+            priority: result.priority,
+            text: result.recommendation.text.clone(),
+        })
+        .collect();
+    let issue_groups = build_issue_groups(&results);
+
+    AnalysisReport {
+        schema_version: REPORT_SCHEMA_VERSION.to_string(),
+        project_name: project_name.to_string(),
+        generated_at: crate::now_rfc3339(),
+        mode,
+        mode_details,
+        readiness_percent,
+        readiness,
+        counts,
+        verdict,
+        results,
+        recommendations,
+        issue_groups,
+        disclaimer: READINESS_DISCLAIMER.to_string(),
+    }
+}
+
+fn build_verdict(counts: &StatusCounts, readiness_percent: f64) -> ReportVerdict {
+    if counts.total == 0 {
+        return ReportVerdict {
+            title: "Нет данных".to_string(),
+            summary: "Чек-лист пуст — оценивать нечего.".to_string(),
+        };
+    }
+    if counts.present == counts.total {
+        return ReportVerdict {
+            title: "Комплект готов к передаче".to_string(),
+            summary: format!(
+                "Все {} пунктов чек-листа подтверждены материалами. Оценка отражает комплектность передаваемых материалов.",
+                counts.total
+            ),
+        };
+    }
+    if counts.missing == 0 {
+        return ReportVerdict {
+            title: "Нужны уточнения".to_string(),
+            summary: format!(
+                "Подтверждено {} из {} пунктов. Требуют уточнения: {}. Критических проблем: {}.",
+                counts.present, counts.total, counts.unclear, counts.critical
+            ),
+        };
+    }
+    let title = if readiness_percent >= 50.0 {
+        "Нужна доработка"
+    } else {
+        "Требуется существенная доработка"
+    };
+    ReportVerdict {
+        title: title.to_string(),
+        summary: format!(
+            "Подтверждено {} из {} пунктов. Отсутствует: {}, требует уточнения: {}. Критических проблем: {}.",
+            counts.present, counts.total, counts.missing, counts.unclear, counts.critical
+        ),
+    }
+}
+
+fn build_issue_groups(results: &[AnalysisResult]) -> Vec<IssueGroup> {
+    let mut groups: Vec<IssueGroup> = Vec::new();
+    for priority in Priority::ALL {
+        let item_ids: Vec<String> = results
+            .iter()
+            .filter(|result| {
+                result.priority == priority && result.status != MaterialStatus::Present
+            })
+            .map(|result| result.item_id.clone())
+            .collect();
+        if !item_ids.is_empty() {
+            groups.push(IssueGroup {
+                priority,
+                count: item_ids.len(),
+                item_ids,
+            });
+        }
+    }
+    groups
+}
+
+/// Форматирование процента для отображения.
+///
+/// В отчёте и JSON хранится точное значение `f64`; функция лишь
+/// представляет его с точностью до двух знаков без лишних нулей.
+pub fn format_percent(percent: f64) -> String {
+    let value = if percent.is_finite() {
+        percent.clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
+    let mut text = format!("{value:.2}");
+    if text.contains('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+    }
+    format!("{text}%")
+}
+
+/// Форматирование веса (без лишних нулей).
+pub fn format_weight(weight: f64) -> String {
+    if weight.fract().abs() < 1e-9 {
+        format!("{weight:.0}")
+    } else {
+        let mut text = format!("{weight:.2}");
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+        text
+    }
+}
+
+/// Сериализовать отчёт в JSON (pretty).
+pub fn render_json(report: &AnalysisReport) -> Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(report)
+}
+
+/// Отрендерить отчёт в Markdown.
+pub fn render_markdown(report: &AnalysisReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "# Handover AI — отчёт о готовности к передаче\n");
+    let _ = writeln!(out, "- **Проект:** {}", report.project_name);
+    let _ = writeln!(out, "- **Дата анализа:** {}", report.generated_at);
+    let _ = writeln!(out, "- **Режим анализа:** {}", report.mode.label());
+    if let Some(provider) = &report.mode_details.provider {
+        let _ = writeln!(out, "- **AI-провайдер:** {provider}");
+    }
+    if let Some(model) = &report.mode_details.model {
+        let _ = writeln!(out, "- **Модель:** {model}");
+    }
+    if report.mode_details.fallback_used {
+        let reason = report
+            .mode_details
+            .fallback_reason
+            .as_deref()
+            .unwrap_or("причина не указана");
+        let _ = writeln!(out, "- **Резервный режим:** да — {reason}");
+    }
+    let _ = writeln!(
+        out,
+        "- **Готовность материалов:** {} (пунктов present: {} из {}; вес: {} из {})",
+        format_percent(report.readiness_percent),
+        report.counts.present,
+        report.counts.total,
+        format_weight(report.readiness.present_weight),
+        format_weight(report.readiness.total_weight)
+    );
+    let _ = writeln!(out, "\n> {}\n", report.disclaimer);
+    let _ = writeln!(
+        out,
+        "## Вердикт\n\n**{}.** {}\n",
+        report.verdict.title, report.verdict.summary
+    );
+
+    if !report.mode_details.warnings.is_empty() {
+        let _ = writeln!(out, "## Замечания к ответу AI\n");
+        for warning in &report.mode_details.warnings {
+            let _ = writeln!(out, "- {warning}");
+        }
+        let _ = writeln!(out);
+    }
+
+    let _ = writeln!(out, "## Статистика\n");
+    let _ = writeln!(out, "| Показатель | Значение |\n|---|---|");
+    let _ = writeln!(out, "| Всего пунктов | {} |", report.counts.total);
+    let _ = writeln!(
+        out,
+        "| Присутствует (present) | {} |",
+        report.counts.present
+    );
+    let _ = writeln!(out, "| Отсутствует (missing) | {} |", report.counts.missing);
+    let _ = writeln!(
+        out,
+        "| Требует уточнения (unclear) | {} |",
+        report.counts.unclear
+    );
+    let _ = writeln!(
+        out,
+        "| Критический приоритет | {} |",
+        report.counts.critical
+    );
+    let _ = writeln!(out, "| Высокий приоритет | {} |", report.counts.high);
+    let _ = writeln!(out, "| Средний приоритет | {} |", report.counts.medium);
+    let _ = writeln!(out, "| Низкий приоритет | {} |", report.counts.low);
+    let _ = writeln!(
+        out,
+        "| Обязательных пунктов подтверждено | {} из {} |",
+        report.counts.required_present, report.counts.required_total
+    );
+    let _ = writeln!(out);
+
+    if !report.issue_groups.is_empty() {
+        let _ = writeln!(out, "## Группы проблем по приоритету\n");
+        for group in &report.issue_groups {
+            let _ = writeln!(
+                out,
+                "- **{}** — {}: {}",
+                group.priority.label(),
+                group.count,
+                group.item_ids.join(", ")
+            );
+        }
+        let _ = writeln!(out);
+    }
+
+    let _ = writeln!(out, "## Рекомендации по приоритету\n");
+    if report.recommendations.is_empty() {
+        let _ = writeln!(
+            out,
+            "Все пункты чек-листа подтверждены — обязательных рекомендаций нет.\n"
+        );
+    } else {
+        for (index, recommendation) in report.recommendations.iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "{}. **[{}] {}** (`{}`) — {}",
+                index + 1,
+                recommendation.priority.label(),
+                recommendation.title,
+                recommendation.item_id,
+                recommendation.text
+            );
+        }
+        let _ = writeln!(out);
+    }
+
+    let _ = writeln!(out, "## Проверка требований\n");
+    for (index, result) in report.results.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "### {}. {} — {}\n",
+            index + 1,
+            result.title,
+            result.status.label()
+        );
+        let _ = writeln!(out, "- **ID:** `{}`", result.item_id);
+        let _ = writeln!(
+            out,
+            "- **Статус:** {} (`{}`)",
+            result.status.label(),
+            result.status.as_str()
+        );
+        let _ = writeln!(out, "- **Приоритет:** {}", result.priority.label());
+        let _ = writeln!(
+            out,
+            "- **Обязателен:** {}",
+            if result.required { "да" } else { "нет" }
+        );
+        let _ = writeln!(out, "- **Источник:** {}", result.source.label());
+        let _ = writeln!(out, "- **Требование:** {}", result.requirement);
+        let _ = writeln!(out, "- **Причина:** {}", result.reason);
+        match &result.issue {
+            Some(issue) => {
+                let _ = writeln!(out, "- **Обнаруженная проблема:** {}", issue.description);
+                let _ = writeln!(out, "- **Последствия:** {}", issue.impact);
+            }
+            None => {
+                let _ = writeln!(out, "- **Обнаруженная проблема:** не обнаружена");
+                let _ = writeln!(out, "- **Последствия:** рисков не обнаружено");
+            }
+        }
+        let _ = writeln!(out, "- **Рекомендация:** {}", result.recommendation.text);
+        let _ = writeln!(out, "- **Подтверждение:**");
+        if result.evidence.is_empty() {
+            let _ = writeln!(out, "  - —");
+        } else {
+            for evidence in &result.evidence {
+                let _ = writeln!(out, "  - {}", evidence.replace('\n', " "));
+            }
+        }
+        let _ = writeln!(out);
+    }
+    out
+}
+
+/// Отрендерить отчёт в текстовом виде (для терминала и TXT-экспорта).
+pub fn render_text(report: &AnalysisReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "HANDOVER AI — ОТЧЁТ О ГОТОВНОСТИ К ПЕРЕДАЧЕ");
+    let _ = writeln!(out, "==========================================");
+    let _ = writeln!(out, "Проект: {}", report.project_name);
+    let _ = writeln!(out, "Дата анализа: {}", report.generated_at);
+    let _ = writeln!(out, "Режим анализа: {}", report.mode.label());
+    if let Some(provider) = &report.mode_details.provider {
+        let _ = writeln!(out, "AI-провайдер: {provider}");
+    }
+    if let Some(model) = &report.mode_details.model {
+        let _ = writeln!(out, "Модель: {model}");
+    }
+    if report.mode_details.fallback_used {
+        let _ = writeln!(
+            out,
+            "Резервный режим: да — {}",
+            report
+                .mode_details
+                .fallback_reason
+                .as_deref()
+                .unwrap_or("причина не указана")
+        );
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "ГОТОВНОСТЬ: {} (пунктов present: {} из {}; вес: {} из {})",
+        format_percent(report.readiness_percent),
+        report.counts.present,
+        report.counts.total,
+        format_weight(report.readiness.present_weight),
+        format_weight(report.readiness.total_weight)
+    );
+    let _ = writeln!(out, "Формула: {}", report.readiness.formula);
+    let _ = writeln!(out, "Дисклеймер: {}", report.disclaimer);
+    let _ = writeln!(out);
+    let _ = writeln!(out, "ВЕРДИКТ: {}", report.verdict.title);
+    let _ = writeln!(out, "{}", report.verdict.summary);
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "СТАТИСТИКА: present={} missing={} unclear={} | critical={} high={} medium={} low={} | обязательно подтверждено {} из {}",
+        report.counts.present,
+        report.counts.missing,
+        report.counts.unclear,
+        report.counts.critical,
+        report.counts.high,
+        report.counts.medium,
+        report.counts.low,
+        report.counts.required_present,
+        report.counts.required_total
+    );
+    let _ = writeln!(out);
+
+    if !report.mode_details.warnings.is_empty() {
+        let _ = writeln!(out, "ЗАМЕЧАНИЯ К ОТВЕТУ AI:");
+        for warning in &report.mode_details.warnings {
+            let _ = writeln!(out, "  • {warning}");
+        }
+        let _ = writeln!(out);
+    }
+
+    if !report.issue_groups.is_empty() {
+        let _ = writeln!(out, "ГРУППЫ ПРОБЛЕМ ПО ПРИОРИТЕТУ:");
+        for group in &report.issue_groups {
+            let _ = writeln!(
+                out,
+                "  {} — {}: {}",
+                group.priority.label(),
+                group.count,
+                group.item_ids.join(", ")
+            );
+        }
+        let _ = writeln!(out);
+    }
+
+    if !report.recommendations.is_empty() {
+        let _ = writeln!(out, "РЕКОМЕНДАЦИИ ПО ПРИОРИТЕТУ:");
+        for (index, recommendation) in report.recommendations.iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "  {}. [{}] {} — {}",
+                index + 1,
+                recommendation.priority.label(),
+                recommendation.title,
+                recommendation.text
+            );
+        }
+        let _ = writeln!(out);
+    }
+
+    let _ = writeln!(out, "ПРОВЕРКА ТРЕБОВАНИЙ:");
+    for (index, result) in report.results.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "\n[{}] {} — {} ({}) | Приоритет: {} | Источник: {}",
+            index + 1,
+            result.title,
+            result.status.label(),
+            result.status.as_str(),
+            result.priority.label(),
+            result.source.label()
+        );
+        let _ = writeln!(out, "    ID: {}", result.item_id);
+        let _ = writeln!(out, "    Требование: {}", result.requirement);
+        let _ = writeln!(out, "    Причина: {}", result.reason);
+        match &result.issue {
+            Some(issue) => {
+                let _ = writeln!(out, "    Обнаруженная проблема: {}", issue.description);
+                let _ = writeln!(out, "    Последствия: {}", issue.impact);
+            }
+            None => {
+                let _ = writeln!(out, "    Обнаруженная проблема: не обнаружена");
+                let _ = writeln!(out, "    Последствия: рисков не обнаружено");
+            }
+        }
+        let _ = writeln!(out, "    Рекомендация: {}", result.recommendation.text);
+        if result.evidence.is_empty() {
+            let _ = writeln!(out, "    Подтверждение: —");
+        } else {
+            let _ = writeln!(out, "    Подтверждение:");
+            for evidence in &result.evidence {
+                let _ = writeln!(out, "      • {}", evidence.replace('\n', " "));
+            }
+        }
+    }
+    out
+}

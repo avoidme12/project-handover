@@ -1,0 +1,27 @@
+[package]
+name = "handover-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Кроссплатформенный CLI Handover AI"
+
+[[bin]]
+name = "handover"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+handover-ai.workspace = true
+handover-core.workspace = true
+handover-platform.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+handover-core.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "time"] }

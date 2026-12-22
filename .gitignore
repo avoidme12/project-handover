@@ -1,0 +1,14 @@
+# Cargo build artifacts
+/target
+**/*.rs.bk
+**/target/
+
+# Секреты и локальное окружение
+.env
+.env.*
+!.env.example
+
+# Логи и служебные файлы
+*.log
+.DS_Store
+Thumbs.db
