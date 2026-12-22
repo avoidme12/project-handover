@@ -8,6 +8,21 @@ use handover_core::limits::{MAX_MATERIALS, MAX_MATERIAL_BYTES};
 use std::path::{Path, PathBuf};
 
 const ALLOWED_EXTENSIONS: [&str; 3] = ["md", "txt", "json"];
+/// Максимальная глубина обхода подпапок при импорте из каталога
+/// (0 — только файлы в корне папки, 2 — плюс два уровня вложенности).
+const MAX_SCAN_DEPTH: usize = 2;
+/// Служебные и тяжёлые каталоги, которые не нужно обходить.
+const SKIPPED_DIRS: [&str; 9] = [
+    "target",
+    "node_modules",
+    ".git",
+    "vendor",
+    "dist",
+    "build",
+    ".venv",
+    "venv",
+    "__pycache__",
+];
 
 fn extension_of(path: &Path) -> String {
     path.extension()
@@ -16,9 +31,63 @@ fn extension_of(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
+/// Собрать поддерживаемые материалы из папки: файлы в корне и в подпапках
+/// до `max_depth` уровней. Скрытые и служебные каталоги пропускаются,
+/// результат детерминированно отсортирован.
+fn collect_material_paths(folder: &Path, max_depth: usize) -> std::io::Result<Vec<PathBuf>> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    collect_dir(folder, 0, max_depth, &mut paths)?;
+    paths.sort();
+    Ok(paths)
+}
+
+fn collect_dir(
+    dir: &Path,
+    depth: usize,
+    max_depth: usize,
+    out: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.is_file() {
+            if ALLOWED_EXTENSIONS.contains(&extension_of(&path).as_str()) {
+                out.push(path);
+            }
+        } else if path.is_dir() && depth < max_depth {
+            let name = path
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or("");
+            let lower = name.to_ascii_lowercase();
+            let hidden = name.starts_with('.');
+            let skipped = SKIPPED_DIRS.contains(&lower.as_str());
+            if !hidden && !skipped {
+                collect_dir(&path, depth + 1, max_depth, out)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Подобрать свободное имя для материала, добавленного вручную: после
+/// удаления документов простой счётчик по количеству мог бы дать дубликат.
+fn next_manual_name(docs: &[Doc]) -> String {
+    let mut index = docs.len() + 1;
+    loop {
+        let name = format!("Текст {index}.txt");
+        if !docs.iter().any(|doc| doc.name.eq_ignore_ascii_case(&name)) {
+            return name;
+        }
+        index += 1;
+    }
+}
+
 fn load_folder(app: &mut App, folder: &Path) {
-    let entries = match std::fs::read_dir(folder) {
-        Ok(entries) => entries,
+    let paths = match collect_material_paths(folder, MAX_SCAN_DEPTH) {
+        Ok(paths) => paths,
         Err(error) => {
             app.error = Some(format!(
                 "Не удалось открыть папку «{}»: {error}",
@@ -27,15 +96,10 @@ fn load_folder(app: &mut App, folder: &Path) {
             return;
         }
     };
-    let mut paths: Vec<PathBuf> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.is_file() && ALLOWED_EXTENSIONS.contains(&extension_of(path).as_str()))
-        .collect();
-    paths.sort();
 
     if paths.is_empty() {
         app.error = Some(format!(
-            "В папке «{}» не найдено файлов Markdown (.md), TXT или JSON.",
+            "В папке «{}» (включая подпапки до {MAX_SCAN_DEPTH} уровней) не найдено файлов Markdown (.md), TXT или JSON.",
             folder.display()
         ));
         return;
@@ -240,10 +304,8 @@ pub fn upload(app: &mut App, ui: &mut Ui) {
                 MAX_MATERIAL_BYTES / 1024
             ));
         } else {
-            app.docs.push(Doc {
-                name: format!("Текст {}.txt", app.docs.len() + 1),
-                text,
-            });
+            let name = next_manual_name(&app.docs);
+            app.docs.push(Doc { name, text });
             app.error = None;
             app.notice.clear();
         }
@@ -316,5 +378,117 @@ pub fn upload(app: &mut App, ui: &mut Ui) {
     let ready = !app.project.trim().is_empty() && !app.docs.is_empty();
     if primary_button(ui, "Запустить анализ", ready) {
         app.start();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let unique = format!(
+            "handover-desktop-test-{label}-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        std::fs::create_dir_all(&dir).expect("создать временный каталог");
+        dir
+    }
+
+    fn write_file(path: &Path, content: &str) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("создать каталог");
+        }
+        std::fs::write(path, content).expect("записать файл");
+    }
+
+    #[test]
+    fn manual_names_do_not_collide_after_deletion() {
+        assert_eq!(next_manual_name(&[]), "Текст 1.txt");
+        let docs = vec![
+            Doc {
+                name: "Текст 1.txt".to_string(),
+                text: "a".to_string(),
+            },
+            Doc {
+                name: "Текст 2.txt".to_string(),
+                text: "b".to_string(),
+            },
+        ];
+        assert_eq!(next_manual_name(&docs), "Текст 3.txt");
+        // После удаления «Текст 1.txt» остаётся «Текст 2.txt»: новое имя
+        // не должно совпасть с существующим.
+        let docs = vec![Doc {
+            name: "Текст 2.txt".to_string(),
+            text: "b".to_string(),
+        }];
+        assert_eq!(next_manual_name(&docs), "Текст 3.txt");
+    }
+
+    #[test]
+    fn folder_scan_is_recursive_bounded_and_skips_service_dirs() {
+        let dir = temp_dir("scan");
+        write_file(&dir.join("README.md"), "# Readme");
+        write_file(&dir.join("data.json"), "{}");
+        write_file(&dir.join("image.png"), "not a document");
+        write_file(&dir.join("docs").join("guide.md"), "# Guide");
+        write_file(&dir.join("docs").join("deep").join("notes.txt"), "Заметки");
+        write_file(
+            &dir.join("docs")
+                .join("deep")
+                .join("deeper")
+                .join("ignored.md"),
+            "Слишком глубоко",
+        );
+        write_file(&dir.join("target").join("build.md"), "Служебный каталог");
+        write_file(
+            &dir.join("node_modules").join("pkg").join("readme.md"),
+            "Зависимости",
+        );
+        write_file(&dir.join(".hidden").join("secret.md"), "Скрытый каталог");
+
+        let paths = collect_material_paths(&dir, MAX_SCAN_DEPTH).expect("скан папки");
+        let mut relative: Vec<String> = paths
+            .iter()
+            .map(|path| {
+                path.strip_prefix(&dir)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect();
+        relative.sort();
+        let mut expected = vec![
+            "README.md".to_string(),
+            "data.json".to_string(),
+            "docs/guide.md".to_string(),
+            "docs/deep/notes.txt".to_string(),
+        ];
+        expected.sort();
+        assert_eq!(relative, expected);
+
+        // Нулевая глубина — только файлы в корне папки.
+        let root_only = collect_material_paths(&dir, 0).expect("скан без вложенности");
+        let mut root_names: Vec<String> = root_only
+            .iter()
+            .map(|path| {
+                path.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+        root_names.sort();
+        assert_eq!(
+            root_names,
+            vec!["README.md".to_string(), "data.json".to_string()]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

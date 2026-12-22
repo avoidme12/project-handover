@@ -1794,6 +1794,7 @@ dependencies = [
  "handover-core",
  "handover-platform",
  "rfd",
+ "serde_json",
  "tokio",
 ]
 

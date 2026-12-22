@@ -6,7 +6,7 @@
 //! раскрывать промпт и придумывать факты.
 
 use handover_core::ai::AiError;
-use handover_core::models::{AiAnalysisInput, AiResponsePayload};
+use handover_core::models::{AiAnalysisInput, AiItemAssessment, AiResponsePayload};
 use serde::Serialize;
 
 /// Максимальное количество пунктов в ответе AI (защита от разрастания ответа).
@@ -105,7 +105,11 @@ fn strip_code_fence(content: &str) -> &str {
 /// Разобрать содержимое ответа модели в [`AiResponsePayload`].
 ///
 /// Поддерживает чистый JSON, JSON в Markdown-ограждении и JSON с текстом
-/// вокруг объекта. Пустой список пунктов считается некорректным ответом.
+/// вокруг объекта. Пункты разбираются по отдельности: если один пункт не
+/// соответствует контракту (например, неизвестный статус), он пропускается
+/// с предупреждением в лог, а остальные оценки сохраняются — Core затем
+/// применит детерминированный резерв только к пропущенному пункту.
+/// Пустой список пунктов или полное отсутствие валидных пунктов — ошибка.
 pub fn parse_ai_payload(content: &str) -> Result<AiResponsePayload, AiError> {
     if content.trim().is_empty() {
         return Err(AiError::InvalidResponse(
@@ -114,14 +118,14 @@ pub fn parse_ai_payload(content: &str) -> Result<AiResponsePayload, AiError> {
     }
     let candidate = strip_code_fence(content);
 
-    let parsed: AiResponsePayload = match serde_json::from_str(candidate) {
-        Ok(payload) => payload,
+    let root: serde_json::Value = match serde_json::from_str(candidate) {
+        Ok(value) => value,
         Err(first_error) => {
             let start = candidate.find('{');
             let end = candidate.rfind('}');
             match (start, end) {
                 (Some(start), Some(end)) if end > start => {
-                    serde_json::from_str::<AiResponsePayload>(&candidate[start..=end]).map_err(
+                    serde_json::from_str::<serde_json::Value>(&candidate[start..=end]).map_err(
                         |_| {
                             AiError::InvalidResponse(format!(
                                 "не удалось разобрать JSON ответа: {first_error}"
@@ -138,18 +142,49 @@ pub fn parse_ai_payload(content: &str) -> Result<AiResponsePayload, AiError> {
         }
     };
 
-    if parsed.items.is_empty() {
+    let items_value = root
+        .get("items")
+        .and_then(|value| value.as_array())
+        .ok_or_else(|| {
+            AiError::InvalidResponse("в ответе отсутствует массив пунктов items".to_string())
+        })?;
+
+    if items_value.is_empty() {
         return Err(AiError::InvalidResponse(
             "ответ не содержит ни одного пункта (items пуст)".to_string(),
         ));
     }
-    if parsed.items.len() > MAX_AI_ITEMS {
+    if items_value.len() > MAX_AI_ITEMS {
         return Err(AiError::InvalidResponse(format!(
             "ответ содержит слишком много пунктов: {} (максимум {MAX_AI_ITEMS})",
-            parsed.items.len()
+            items_value.len()
         )));
     }
-    Ok(parsed)
+
+    let mut items: Vec<AiItemAssessment> = Vec::with_capacity(items_value.len());
+    let mut first_error: Option<String> = None;
+    for value in items_value {
+        match serde_json::from_value::<AiItemAssessment>(value.clone()) {
+            Ok(item) => items.push(item),
+            Err(error) => {
+                tracing::warn!(
+                    error = %error,
+                    "пропущен некорректный пункт ответа AI; для него будет использован резерв"
+                );
+                if first_error.is_none() {
+                    first_error = Some(error.to_string());
+                }
+            }
+        }
+    }
+
+    if items.is_empty() {
+        return Err(AiError::InvalidResponse(format!(
+            "ни один пункт ответа не соответствует контракту: {}",
+            first_error.unwrap_or_else(|| "неизвестная ошибка".to_string())
+        )));
+    }
+    Ok(AiResponsePayload { items })
 }
 
 #[cfg(test)]
@@ -266,6 +301,19 @@ mod tests {
         let null_id = r#"{"items":[{"id":null,"status":"present","reason":"r","impact":"i","recommendation":"c","priority":"low","evidence":["e"]}]}"#;
         let payload = parse_ai_payload(null_id).expect("null id");
         assert!(payload.items[0].id.is_empty());
+    }
+
+    #[test]
+    fn skips_malformed_items_but_keeps_valid_ones() {
+        let raw = r#"{"items":[
+            {"id":"project_goal","status":"present","reason":"ok","issue":null,"impact":null,"recommendation":null,"priority":"low","evidence":["README.md: цель"]},
+            {"id":"testing","status":"partially","reason":"bad","impact":"i","recommendation":"r","priority":"low","evidence":["e"]},
+            {"id":null,"status":"missing"}
+        ]}"#;
+        let payload = parse_ai_payload(raw).expect("валидный пункт должен сохраниться");
+        assert_eq!(payload.items.len(), 1);
+        assert_eq!(payload.items[0].id, "project_goal");
+        assert_eq!(payload.items[0].status, MaterialStatus::Present);
     }
 
     #[test]

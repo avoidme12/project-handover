@@ -373,6 +373,58 @@ fn checker_detects_contradiction_in_testing_statement() {
 }
 
 #[test]
+fn checker_ignores_markdown_headings_inside_code_fences() {
+    // Строка «# Цель проекта» внутри ```-блока — комментарий bash, а не
+    // заголовок раздела; она не должна перехватывать кандидатов пункта.
+    let project = Project {
+        name: "Fence".into(),
+        description: String::new(),
+        materials: vec![ProjectMaterial::new(
+            "README.md",
+            "# README\n\nСервис для команд позволяет пользователям вести общий список задач.\n\n```bash\n# Цель проекта\necho \"debug\"\n```\n",
+        )],
+    };
+    let results = analyze_deterministic(&project).expect("результаты");
+    let goal = result_by_id(&results, "project_goal");
+    assert_eq!(goal.status, MaterialStatus::Present, "{}", goal.reason);
+}
+
+#[test]
+fn checker_detects_known_issues_contradiction() {
+    let project = Project {
+        name: "KnownConflict".into(),
+        description: String::new(),
+        materials: vec![ProjectMaterial::new(
+            "KNOWN_ISSUES.md",
+            "# Известные ошибки\n\nИзвестных ошибок нет.\n\n- Приложение падает при запуске (issue #7). Обходной путь: запускать с флагом.\n",
+        )],
+    };
+    let results = analyze_deterministic(&project).expect("результаты");
+    let issues = result_by_id(&results, "known_issues");
+    assert_eq!(issues.status, MaterialStatus::Unclear);
+    assert!(issues.reason.contains("противоречие"), "{}", issues.reason);
+    assert!(issues
+        .issue
+        .as_ref()
+        .map(|issue| issue.description.contains("Противоречие"))
+        .unwrap_or(false));
+
+    // Одна лишь фраза «известных ошибок нет» без списка — оговорка, не противоречие.
+    let denial = Project {
+        name: "KnownDenial".into(),
+        description: String::new(),
+        materials: vec![ProjectMaterial::new(
+            "KNOWN_ISSUES.md",
+            "# Известные ошибки\n\nИзвестных ошибок нет.\n",
+        )],
+    };
+    let results = analyze_deterministic(&denial).expect("результаты");
+    let issues = result_by_id(&results, "known_issues");
+    assert_eq!(issues.status, MaterialStatus::Unclear);
+    assert!(issues.reason.contains("оговорка"), "{}", issues.reason);
+}
+
+#[test]
 fn checker_handles_explicit_no_unfinished_tasks_and_contradiction() {
     let clean = Project {
         name: "Clean".into(),

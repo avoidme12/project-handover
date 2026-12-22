@@ -17,6 +17,50 @@ pub enum Screen {
     Settings,
 }
 
+/// Формат экспорта отчёта, выбираемый в интерфейсе.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    Markdown,
+    Json,
+    Text,
+}
+
+impl ExportFormat {
+    /// Все форматы в порядке отображения.
+    pub const ALL: [ExportFormat; 3] = [
+        ExportFormat::Markdown,
+        ExportFormat::Json,
+        ExportFormat::Text,
+    ];
+
+    /// Подпись для выпадающего списка.
+    pub fn label(self) -> &'static str {
+        match self {
+            ExportFormat::Markdown => "Markdown (.md)",
+            ExportFormat::Json => "JSON (.json)",
+            ExportFormat::Text => "Текст (.txt)",
+        }
+    }
+
+    /// Расширение файла по умолчанию.
+    pub fn extension(self) -> &'static str {
+        match self {
+            ExportFormat::Markdown => "md",
+            ExportFormat::Json => "json",
+            ExportFormat::Text => "txt",
+        }
+    }
+
+    /// Имя файла, предлагаемое в диалоге сохранения.
+    pub fn file_name(self) -> &'static str {
+        match self {
+            ExportFormat::Markdown => "handover-report.md",
+            ExportFormat::Json => "handover-report.json",
+            ExportFormat::Text => "handover-report.txt",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Doc {
     pub name: String,
@@ -47,6 +91,7 @@ pub struct App {
     pub priority: Option<Priority>,
     pub settings: AppSettings,
     pub settings_notice: String,
+    pub export_format: ExportFormat,
     pub key_present: bool,
     pub config_path: String,
     pub platform_name: &'static str,
@@ -85,6 +130,7 @@ impl App {
             priority: None,
             settings,
             settings_notice,
+            export_format: ExportFormat::Markdown,
             key_present: handover_ai::api_key_present(),
             config_path: handover_platform::config_file().display().to_string(),
             platform_name: handover_platform::platform_name(),

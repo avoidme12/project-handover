@@ -854,9 +854,24 @@ fn build_sections(materials: &[ProjectMaterial]) -> Vec<Section> {
         let mut current_heading = stem.clone();
         let mut explicit = false;
         let mut body = String::new();
+        // Строки внутри ограждённых блоков кода (``` или ~~~) не являются
+        // заголовками, даже если начинаются с # (например, комментарии bash).
+        let mut in_code_fence = false;
 
         for line in material.content.lines() {
-            if let Some(heading) = parse_heading(line) {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+                in_code_fence = !in_code_fence;
+                body.push_str(line);
+                body.push('\n');
+                continue;
+            }
+            let heading = if in_code_fence {
+                None
+            } else {
+                parse_heading(line)
+            };
+            if let Some(heading) = heading {
                 push_section(
                     &mut sections,
                     &material.name,
@@ -1179,18 +1194,24 @@ fn evaluate_rule(
         );
     }
 
-    // 2. Оговорка об отсутствии данных (или противоречие с положительным результатом).
+    // 2. Оговорка об отсутствии данных (или противоречие с содержательными сведениями).
     if let Some(phrase) = first_match(&combined, rule.negative) {
-        let has_positive_result = !rule.positive_result.is_empty()
-            && first_match(&combined, rule.positive_result).is_some();
-        let (reason, problem) = if has_positive_result {
+        // Противоречие фиксируем, когда одновременно есть оговорка и все
+        // содержательные признаки пункта. Для правил с positive_result
+        // (тестирование) дополнительно нужен положительный результат, чтобы
+        // фраза «результаты не сохранились» сама по себе не считалась
+        // противоречием.
+        let positive_result_hit = first_match(&combined, rule.positive_result).is_some();
+        let contradiction = all_hit && (rule.positive_result.is_empty() || positive_result_hit);
+        let (reason, problem) = if contradiction {
             (
                 format!(
-                    "{prefix}Обнаружено противоречие: в материалах есть положительные результаты и оговорка «{}».",
+                    "{prefix}Обнаружено противоречие: в материалах одновременно есть сведения по пункту «{}» и оговорка «{}».",
+                    definition.title,
                     truncate_chars(phrase, 120)
                 ),
                 format!(
-                    "Противоречие в сведениях по пункту «{}»: результат выглядит подтверждённым, но есть оговорка об отсутствии данных.",
+                    "Противоречие в сведениях по пункту «{}»: взаимоисключающие утверждения в материалах.",
                     definition.title
                 ),
             )

@@ -17,3 +17,6 @@ handover-core.workspace = true
 handover-ai.workspace = true
 handover-platform.workspace = true
 tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+serde_json.workspace = true

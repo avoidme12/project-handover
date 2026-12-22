@@ -1,5 +1,5 @@
 use crate::{
-    app::{App, Screen},
+    app::{App, ExportFormat, Screen},
     components::*,
     theme::*,
 };
@@ -19,28 +19,41 @@ fn format_date(generated_at: &str) -> String {
         .unwrap_or_else(|_| generated_at.to_string())
 }
 
-fn export_report(report: &AnalysisReport, path: &Path) -> String {
+/// Сохранить отчёт. Формат определяется расширением файла; если расширения
+/// нет — используется формат, выбранный в интерфейсе (и расширение
+/// дописывается автоматически). Неподдерживаемое расширение — ошибка.
+fn export_report(report: &AnalysisReport, path: &Path, preferred: ExportFormat) -> String {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let content = match extension.as_str() {
-        "json" => match render_json(report) {
+    let format = match extension.as_str() {
+        "json" => ExportFormat::Json,
+        "md" | "markdown" => ExportFormat::Markdown,
+        "txt" | "text" => ExportFormat::Text,
+        "" => preferred,
+        _ => {
+            return "Ошибка экспорта: поддерживаются только .json, .md и .txt.".to_string();
+        }
+    };
+    let content = match format {
+        ExportFormat::Json => match render_json(report) {
             Ok(mut json) => {
                 json.push('\n');
                 json
             }
             Err(error) => return format!("Ошибка экспорта: {error}"),
         },
-        "" | "md" | "markdown" => render_markdown(report),
-        "txt" | "text" => render_text(report),
-        _ => {
-            return "Ошибка экспорта: поддерживаются только .json, .md и .txt.".to_string();
-        }
+        ExportFormat::Markdown => render_markdown(report),
+        ExportFormat::Text => render_text(report),
     };
-    match std::fs::write(path, content) {
-        Ok(()) => format!("Отчёт сохранён: {}", path.display()),
+    let mut target = path.to_path_buf();
+    if extension.is_empty() {
+        target.set_extension(preferred.extension());
+    }
+    match std::fs::write(&target, content) {
+        Ok(()) => format!("Отчёт сохранён: {}", target.display()),
         Err(error) => format!("Ошибка сохранения: {error}"),
     }
 }
@@ -72,16 +85,34 @@ pub fn report(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         again = secondary_button(ui, "Повторить анализ");
         export = primary_button(ui, "Экспорт отчёта", true);
+        ui.label(RichText::new("Формат:").color(MUTED));
+        egui::ComboBox::from_id_source("export_format")
+            .selected_text(app.export_format.label())
+            .show_ui(ui, |ui| {
+                for format in ExportFormat::ALL {
+                    ui.selectable_value(&mut app.export_format, format, format.label());
+                }
+            });
     });
     if export {
-        if let Some(path) = rfd::FileDialog::new()
-            .set_file_name("handover-report.md")
-            .add_filter("Markdown", &["md", "markdown"])
-            .add_filter("JSON", &["json"])
-            .add_filter("Текст", &["txt"])
-            .save_file()
-        {
-            app.notice = export_report(&report, &path);
+        let preferred = app.export_format;
+        let dialog = rfd::FileDialog::new().set_file_name(preferred.file_name());
+        let dialog = match preferred {
+            ExportFormat::Markdown => dialog
+                .add_filter("Markdown", &["md", "markdown"])
+                .add_filter("JSON", &["json"])
+                .add_filter("Текст", &["txt"]),
+            ExportFormat::Json => dialog
+                .add_filter("JSON", &["json"])
+                .add_filter("Markdown", &["md", "markdown"])
+                .add_filter("Текст", &["txt"]),
+            ExportFormat::Text => dialog
+                .add_filter("Текст", &["txt"])
+                .add_filter("Markdown", &["md", "markdown"])
+                .add_filter("JSON", &["json"]),
+        };
+        if let Some(path) = dialog.save_file() {
+            app.notice = export_report(&report, &path, preferred);
         }
     }
     if !app.notice.is_empty() {
@@ -192,5 +223,83 @@ pub fn report(app: &mut App, ui: &mut Ui) {
 
     if again {
         app.start();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let unique = format!(
+            "handover-desktop-report-test-{label}-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        std::fs::create_dir_all(&dir).expect("создать временный каталог");
+        dir
+    }
+
+    fn sample_report() -> AnalysisReport {
+        let project = handover_core::demo_project(handover_core::ExampleKind::Full);
+        let results = handover_core::analyze_deterministic(&project).expect("результаты");
+        handover_core::build_report(
+            "Demo Export",
+            handover_core::AnalysisMode::Deterministic,
+            handover_core::ModeDetails::default(),
+            results,
+        )
+    }
+
+    #[test]
+    fn export_report_respects_extension_and_preferred_format() {
+        let dir = temp_dir("export");
+        let report = sample_report();
+
+        // Расширение .json имеет приоритет над выбранным форматом.
+        let json_path = dir.join("report.json");
+        let notice = export_report(&report, &json_path, ExportFormat::Markdown);
+        assert!(notice.contains("Отчёт сохранён"), "{notice}");
+        let text = std::fs::read_to_string(&json_path).expect("report.json");
+        let parsed: AnalysisReport = serde_json::from_str(&text).expect("JSON отчёта");
+        assert_eq!(parsed.project_name, "Demo Export");
+        assert_eq!(parsed.readiness_percent, 100.0);
+
+        // Без расширения используется выбранный формат, расширение дописывается.
+        let no_ext = dir.join("report-no-ext");
+        let notice = export_report(&report, &no_ext, ExportFormat::Json);
+        assert!(notice.contains("report-no-ext.json"), "{notice}");
+        let written = dir.join("report-no-ext.json");
+        assert!(written.exists());
+        let parsed: AnalysisReport =
+            serde_json::from_str(&std::fs::read_to_string(&written).expect("written"))
+                .expect("JSON");
+        assert_eq!(parsed.project_name, "Demo Export");
+
+        // Markdown по расширению .md даже при выбранном JSON.
+        let md_path = dir.join("report.md");
+        export_report(&report, &md_path, ExportFormat::Json);
+        let markdown = std::fs::read_to_string(&md_path).expect("report.md");
+        assert!(markdown.contains("# Handover AI — отчёт о готовности к передаче"));
+
+        // TXT по расширению .txt.
+        let txt_path = dir.join("report.txt");
+        export_report(&report, &txt_path, ExportFormat::Markdown);
+        let text = std::fs::read_to_string(&txt_path).expect("report.txt");
+        assert!(text.contains("HANDOVER AI — ОТЧЁТ О ГОТОВНОСТИ К ПЕРЕДАЧЕ"));
+
+        // Неподдерживаемое расширение — ошибка, файл не создаётся.
+        let bad_path = dir.join("report.pdf");
+        let notice = export_report(&report, &bad_path, ExportFormat::Json);
+        assert!(notice.contains("Ошибка экспорта"), "{notice}");
+        assert!(!bad_path.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -493,6 +493,25 @@ fn invalid_inputs_fail_with_clear_messages_and_nonzero_exit_code() {
 }
 
 #[test]
+fn oversized_input_file_is_rejected_before_parsing() {
+    let dir = temp_dir("oversized");
+    let path = dir.join("huge.json");
+    let size = handover_core::limits::MAX_INPUT_FILE_BYTES as usize + 1;
+    std::fs::write(&path, vec![b' '; size]).expect("записать большой файл");
+    let output = run(&[
+        "analyze",
+        "--input",
+        &path.to_string_lossy(),
+        "--mode",
+        "deterministic",
+    ]);
+    assert!(!output.status.success());
+    let message = stderr(&output);
+    assert!(message.contains("слишком большой"), "{message}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn saved_settings_define_default_mode_for_cli() {
     // Проверяем, что настройки из платформенного каталога используются,
     // если --mode не указан: сохраняем "ai" и получаем резервный режим без ключа.
