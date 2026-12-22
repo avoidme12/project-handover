@@ -5,6 +5,7 @@
 //! в JSON, Markdown и TXT. CLI и Desktop используют эти функции напрямую,
 //! поэтому результаты и экспорт всегда идентичны.
 
+use crate::markdown::{render_inline_html, render_markdown_html};
 use crate::models::{
     AnalysisMode, AnalysisReport, AnalysisResult, IssueGroup, MaterialStatus, ModeDetails,
     Priority, ReadinessBreakdown, RecommendationSummary, ReportVerdict, StatusCounts,
@@ -558,10 +559,36 @@ h2 { font-size: 20px; margin: 28px 0 12px; }
 .badge.warn { color: var(--warn); border-color: rgba(227,179,65,.4); }
 .badge.crit { background: var(--text); color: var(--bg); border-color: var(--text); }
 .item .body { padding: 4px 18px 16px 32px; border-top: 1px solid var(--border); }
-.item .body p { margin: 10px 0 0; }
+.item .body .field { margin-top: 10px; }
+.item .body .field:first-of-type { margin-top: 0; }
 .k { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
 .item ul { margin: 4px 0 0; padding-left: 18px; }
 .item li { margin: 2px 0; }
+.md { font-size: 14px; line-height: 1.5; }
+.md > :first-child { margin-top: 0; }
+.md p { margin: 6px 0 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 10px 0 4px; font-size: 1.05em; }
+.md ul, .md ol { margin: 6px 0 0; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md .task-list { list-style: none; padding-left: 4px; }
+.md .task-box { color: var(--muted); }
+.md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+.md pre { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 8px 0 0; }
+.md pre code { background: none; border: none; padding: 0; font-size: 12.5px; }
+.md blockquote { margin: 8px 0 0; padding: 4px 12px; border-left: 3px solid var(--border); color: var(--muted); }
+.md blockquote p { margin: 4px 0; }
+.md .table-wrap { overflow-x: auto; margin-top: 8px; }
+.md table { border-collapse: collapse; font-size: 13px; width: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
+.md th { background: var(--surface); font-weight: 600; }
+.md a { color: #9dbcff; text-decoration: underline; }
+.md hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.md del { color: var(--muted); }
+.md-item { margin: 4px 0; }
+.md-item .md p { margin: 0; }
+.verdict .md p { margin: 0 0 6px; }
+.banner .md { font-size: 13px; }
+.banner .md p { margin: 4px 0 0; }
 footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 @media (max-width: 720px) { .hero { flex-direction: column; align-items: flex-start; } .stats { grid-template-columns: repeat(2, 1fr); } .item .body { padding-left: 18px; } }
 @media print { body { background:#fff; color:#111; } .hero, .stat, .item, .recs li { background:#fff; border-color:#ccc; } .ring-inner { background:#fff; } .k, .muted, .meta, .disclaimer, footer { color:#555; } .badge.crit { background:#111; color:#fff; } }
@@ -615,8 +642,8 @@ pub fn render_html(report: &AnalysisReport) -> String {
             .unwrap_or("AI-анализ недоступен — использованы детерминированные результаты.");
         let _ = writeln!(
             out,
-            "<div class=\"banner\"><b>Резервный детерминированный режим.</b> {}</div>",
-            escape_html(reason)
+            "<div class=\"banner\"><b>Резервный детерминированный режим.</b><div class=\"md\">{}</div></div>",
+            render_markdown_html(reason)
         );
     }
     if !report.mode_details.warnings.is_empty() {
@@ -625,7 +652,11 @@ pub fn render_html(report: &AnalysisReport) -> String {
             "<div class=\"banner\"><b>Замечания к ответу AI:</b><ul>"
         );
         for warning in &report.mode_details.warnings {
-            let _ = writeln!(out, "<li>{}</li>", escape_html(warning));
+            let _ = writeln!(
+                out,
+                "<li><div class=\"md\">{}</div></li>",
+                render_markdown_html(warning)
+            );
         }
         let _ = writeln!(out, "</ul></div>");
     }
@@ -638,10 +669,10 @@ pub fn render_html(report: &AnalysisReport) -> String {
     };
     let _ = writeln!(
         out,
-        "<section class=\"hero\">\n<div class=\"ring\" style=\"--p:{percent:.2}\"><div class=\"ring-inner\"><strong>{}</strong><span>готовность</span></div></div>\n<div class=\"verdict\"><h2>{}</h2><p>{}</p><p class=\"muted\">Формула: {} из {} пунктов present; сумма весов — {} из {}.</p></div>\n</section>",
+        "<section class=\"hero\">\n<div class=\"ring\" style=\"--p:{percent:.2}\"><div class=\"ring-inner\"><strong>{}</strong><span>готовность</span></div></div>\n<div class=\"verdict\"><h2>{}</h2><div class=\"md\">{}</div><p class=\"muted\">Формула: {} из {} пунктов present; сумма весов — {} из {}.</p></div>\n</section>",
         escape_html(&format_percent(report.readiness_percent)),
         escape_html(&report.verdict.title),
-        escape_html(&report.verdict.summary),
+        render_markdown_html(&report.verdict.summary),
         report.counts.present,
         report.counts.total,
         format_weight(report.readiness.present_weight),
@@ -677,10 +708,10 @@ pub fn render_html(report: &AnalysisReport) -> String {
             };
             let _ = writeln!(
                 out,
-                "<li><span class=\"badge{critical}\">{}</span> <b>{}</b> — {}</li>",
+                "<li><span class=\"badge{critical}\">{}</span> <b>{}</b> — <span class=\"md\">{}</span></li>",
                 recommendation.priority.label(),
                 escape_html(&recommendation.title),
-                escape_html(&recommendation.text)
+                render_inline_html(&recommendation.text)
             );
         }
         out.push_str("</ol>\n");
@@ -707,48 +738,49 @@ pub fn render_html(report: &AnalysisReport) -> String {
         );
         let _ = writeln!(
             out,
-            "<p><span class=\"k\">Требование</span>{}</p>",
-            escape_html(&result.requirement)
+            "<div class=\"field\"><span class=\"k\">Требование</span><div class=\"md\">{}</div></div>",
+            render_markdown_html(&result.requirement)
         );
         let _ = writeln!(
             out,
-            "<p><span class=\"k\">Причина</span>{}</p>",
-            escape_html(&result.reason)
+            "<div class=\"field\"><span class=\"k\">Причина</span><div class=\"md\">{}</div></div>",
+            render_markdown_html(&result.reason)
         );
         match &result.issue {
             Some(issue) => {
                 let _ = writeln!(
                     out,
-                    "<p><span class=\"k\">Обнаруженная проблема</span>{}</p>",
-                    escape_html(&issue.description)
+                    "<div class=\"field\"><span class=\"k\">Обнаруженная проблема</span><div class=\"md\">{}</div></div>",
+                    render_markdown_html(&issue.description)
                 );
                 let _ = writeln!(
                     out,
-                    "<p><span class=\"k\">Последствия</span>{}</p>",
-                    escape_html(&issue.impact)
+                    "<div class=\"field\"><span class=\"k\">Последствия</span><div class=\"md\">{}</div></div>",
+                    render_markdown_html(&issue.impact)
                 );
             }
             None => {
-                let _ = writeln!(
-                    out,
-                    "<p><span class=\"k\">Обнаруженная проблема</span>не обнаружена</p><p><span class=\"k\">Последствия</span>рисков не обнаружено</p>"
-                );
+                out.push_str("<div class=\"field\"><span class=\"k\">Обнаруженная проблема</span><div class=\"md\"><p>не обнаружена</p></div></div><div class=\"field\"><span class=\"k\">Последствия</span><div class=\"md\"><p>рисков не обнаружено</p></div></div>");
             }
         }
         let _ = writeln!(
             out,
-            "<p><span class=\"k\">Рекомендация</span>{}</p>",
-            escape_html(&result.recommendation.text)
+            "<div class=\"field\"><span class=\"k\">Рекомендация</span><div class=\"md\">{}</div></div>",
+            render_markdown_html(&result.recommendation.text)
         );
-        out.push_str("<p><span class=\"k\">Подтверждение</span></p><ul>");
+        out.push_str("<div class=\"field\"><span class=\"k\">Подтверждение</span><ul>");
         if result.evidence.is_empty() {
             out.push_str("<li>—</li>");
         } else {
             for evidence in &result.evidence {
-                let _ = writeln!(out, "<li>{}</li>", escape_html(evidence));
+                let _ = writeln!(
+                    out,
+                    "<li class=\"md-item\"><div class=\"md\">{}</div></li>",
+                    render_markdown_html(evidence)
+                );
             }
         }
-        out.push_str("</ul>");
+        out.push_str("</ul></div>");
         let _ = writeln!(
             out,
             "<p class=\"muted\">ID: {} · Категория: {} · Обязателен: {} · Источник: {}</p>\n</div>\n</details>",

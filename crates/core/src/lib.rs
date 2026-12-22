@@ -12,6 +12,7 @@ pub mod checklist;
 pub mod demo;
 pub mod explain;
 pub mod limits;
+pub mod markdown;
 pub mod models;
 pub mod report;
 
@@ -23,6 +24,7 @@ pub use checker::{analyze_deterministic, validate_project, ValidationError};
 pub use checklist::{checklist, checklist_item};
 pub use demo::{demo_project, taskflow_project, ExampleKind};
 pub use explain::explainer;
+pub use markdown::{parse_markdown, render_inline_html, render_markdown_html};
 pub use models::*;
 pub use report::{
     build_report, count_results, format_percent, format_weight, render_html, render_json,

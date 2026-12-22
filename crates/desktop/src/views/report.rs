@@ -72,6 +72,7 @@ fn mode_caption(report: &AnalysisReport) -> String {
 }
 
 pub fn report(app: &mut App, ui: &mut Ui) {
+    let report_markdown = app.report_markdown;
     let Some(report) = app.report.clone() else {
         if state(
             ui,
@@ -106,6 +107,10 @@ pub fn report(app: &mut App, ui: &mut Ui) {
                     ui.selectable_value(&mut app.export_format, format, format.label());
                 }
             });
+        ui.checkbox(&mut app.report_markdown, "Markdown")
+            .on_hover_text(
+            "Рендерить Markdown в причинах, рекомендациях и подтверждениях (включено по умолчанию)",
+        );
     });
     if export {
         let preferred = app.export_format;
@@ -145,13 +150,16 @@ pub fn report(app: &mut App, ui: &mut Ui) {
         card(ui, PANEL, |ui| {
             ui.set_width(ui.available_width());
             ui.strong("Резервный детерминированный режим");
-            ui.label(
-                report
-                    .mode_details
-                    .fallback_reason
-                    .as_deref()
-                    .unwrap_or("AI-анализ недоступен — использованы детерминированные результаты."),
-            );
+            let reason = report
+                .mode_details
+                .fallback_reason
+                .as_deref()
+                .unwrap_or("AI-анализ недоступен — использованы детерминированные результаты.");
+            if report_markdown {
+                crate::markdown::render_markdown(ui, reason);
+            } else {
+                ui.label(reason);
+            }
         });
     }
     if !report.mode_details.warnings.is_empty() {
@@ -159,7 +167,12 @@ pub fn report(app: &mut App, ui: &mut Ui) {
             ui.set_width(ui.available_width());
             ui.strong("Замечания к ответу AI");
             for warning in &report.mode_details.warnings {
-                ui.label(format!("• {warning}"));
+                if report_markdown {
+                    let text = format!("- {warning}");
+                    crate::markdown::render_markdown(ui, &text);
+                } else {
+                    ui.label(format!("• {warning}"));
+                }
             }
         });
     }
@@ -170,7 +183,11 @@ pub fn report(app: &mut App, ui: &mut Ui) {
             readiness(ui, report.readiness_percent);
             ui.vertical(|ui| {
                 ui.heading(&report.verdict.title);
-                ui.label(&report.verdict.summary);
+                if report_markdown {
+                    crate::markdown::render_markdown(ui, &report.verdict.summary);
+                } else {
+                    ui.label(&report.verdict.summary);
+                }
                 ui.label(
                     RichText::new(format!("Режим анализа: {}", mode_caption(&report)))
                         .color(MUTED)
@@ -227,7 +244,7 @@ pub fn report(app: &mut App, ui: &mut Ui) {
     }) {
         shown += 1;
         let open = app.open.contains(&result.item_id);
-        if issue_card(ui, result, open) && !app.open.remove(&result.item_id) {
+        if issue_card(ui, result, open, report_markdown) && !app.open.remove(&result.item_id) {
             app.open.insert(result.item_id.clone());
         }
     }
@@ -277,6 +294,12 @@ mod tests {
             handover_core::ModeDetails::default(),
             results,
         )
+    }
+
+    #[test]
+    fn html_is_default_export_format() {
+        assert_eq!(ExportFormat::ALL[0], ExportFormat::Html);
+        assert_eq!(ExportFormat::Html.file_name(), "handover-report.html");
     }
 
     #[test]

@@ -42,10 +42,36 @@ h2 { font-size: 20px; margin: 28px 0 12px; }
 .badge.warn { color: var(--warn); border-color: rgba(227,179,65,.4); }
 .badge.crit { background: var(--text); color: var(--bg); border-color: var(--text); }
 .item .body { padding: 4px 18px 16px 32px; border-top: 1px solid var(--border); }
-.item .body p { margin: 10px 0 0; }
+.item .body .field { margin-top: 10px; }
+.item .body .field:first-of-type { margin-top: 0; }
 .k { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
 .item ul { margin: 4px 0 0; padding-left: 18px; }
 .item li { margin: 2px 0; }
+.md { font-size: 14px; line-height: 1.5; }
+.md > :first-child { margin-top: 0; }
+.md p { margin: 6px 0 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 10px 0 4px; font-size: 1.05em; }
+.md ul, .md ol { margin: 6px 0 0; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md .task-list { list-style: none; padding-left: 4px; }
+.md .task-box { color: var(--muted); }
+.md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+.md pre { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 8px 0 0; }
+.md pre code { background: none; border: none; padding: 0; font-size: 12.5px; }
+.md blockquote { margin: 8px 0 0; padding: 4px 12px; border-left: 3px solid var(--border); color: var(--muted); }
+.md blockquote p { margin: 4px 0; }
+.md .table-wrap { overflow-x: auto; margin-top: 8px; }
+.md table { border-collapse: collapse; font-size: 13px; width: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
+.md th { background: var(--surface); font-weight: 600; }
+.md a { color: #9dbcff; text-decoration: underline; }
+.md hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.md del { color: var(--muted); }
+.md-item { margin: 4px 0; }
+.md-item .md p { margin: 0; }
+.verdict .md p { margin: 0 0 6px; }
+.banner .md { font-size: 13px; }
+.banner .md p { margin: 4px 0 0; }
 footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 @media (max-width: 720px) { .hero { flex-direction: column; align-items: flex-start; } .stats { grid-template-columns: repeat(2, 1fr); } .item .body { padding-left: 18px; } }
 @media print { body { background:#fff; color:#111; } .hero, .stat, .item, .recs li { background:#fff; border-color:#ccc; } .ring-inner { background:#fff; } .k, .muted, .meta, .disclaimer, footer { color:#555; } .badge.crit { background:#111; color:#fff; } }
@@ -56,143 +82,136 @@ footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border
 <header class="top">
 <div class="brand">HANDOVER AI · PROJECT HANDOVER REPORT</div>
 <h1>nextjs-nebula-board</h1>
-<p class="meta">Анализ от 2026-12-22T03:44:01Z · Режим: AI-анализ · deepseek / deepseek-flash</p>
+<p class="meta">Анализ от 2026-12-22T04:32:56Z · Режим: AI-анализ · deepseek / deepseek-flash</p>
 </header>
 <section class="hero">
-<div class="ring" style="--p:33.33"><div class="ring-inner"><strong>33.33%</strong><span>готовность</span></div></div>
-<div class="verdict"><h2>Требуется существенная доработка</h2><p>Подтверждено 3 из 9 пунктов. Отсутствует: 1, требует уточнения: 5. Критических проблем: 0.</p><p class="muted">Формула: 3 из 9 пунктов present; сумма весов — 3 из 9.</p></div>
+<div class="ring" style="--p:44.44"><div class="ring-inner"><strong>44.44%</strong><span>готовность</span></div></div>
+<div class="verdict"><h2>Требуется существенная доработка</h2><div class="md"><p>Подтверждено 4 из 9 пунктов. Отсутствует: 1, требует уточнения: 4. Критических проблем: 0.</p></div><p class="muted">Формула: 4 из 9 пунктов present; сумма весов — 4 из 9.</p></div>
 </section>
 <p class="disclaimer">Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</p>
 <section class="stats">
-<div class="stat"><b>3</b><span>Присутствует</span></div>
+<div class="stat"><b>4</b><span>Присутствует</span></div>
 <div class="stat"><b>1</b><span>Отсутствует</span></div>
-<div class="stat"><b>5</b><span>Требует уточнения</span></div>
+<div class="stat"><b>4</b><span>Требует уточнения</span></div>
 <div class="stat"><b>0</b><span>Критических проблем</span></div>
 </section>
 <h2>Рекомендации по приоритету</h2>
 <ol class="recs">
-<li><span class="badge">Высокий</span> <b>Текущий статус</b> — Добавить перечень реализованных функций, работающих модулей и текущей стадии проекта.</li>
-<li><span class="badge">Высокий</span> <b>Исходный код</b> — Указать URL репозитория и добавить краткое описание структуры каталогов и ключевых модулей.</li>
-<li><span class="badge">Высокий</span> <b>Инструкция установки и запуска</b> — Добавить пошаговую инструкцию: установка зависимостей, настройка переменных окружения, команды dev/build/start.</li>
-<li><span class="badge">Высокий</span> <b>Результаты тестирования</b> — Добавить описание проведённых проверок, результаты и план внедрения автотестов.</li>
-<li><span class="badge">Средний</span> <b>Незавершённые задачи</b> — Детализировать незавершённые задачи с приоритетами и критериями готовности.</li>
-<li><span class="badge">Средний</span> <b>Дальнейшие шаги</b> — Описать конкретные дальнейшие шаги с приоритетами и ожидаемыми результатами.</li>
+<li><span class="badge">Высокий</span> <b>Текущий статус</b> — <span class="md">Добавить раздел о текущем состоянии: реализованные модули, работающие сценарии, известные ограничения и стадия проекта.</span></li>
+<li><span class="badge">Высокий</span> <b>Инструкция установки и запуска</b> — <span class="md">Добавить пошаговую инструкцию: установка зависимостей, настройка переменных окружения, команды dev/build/start и проверка работоспособности.</span></li>
+<li><span class="badge">Высокий</span> <b>Результаты тестирования</b> — <span class="md">Добавить описание тестовой стратегии, перечень существующих проверок, результаты последнего прогона и покрытие; при отсутствии тестов — план их внедрения.</span></li>
+<li><span class="badge">Средний</span> <b>Незавершённые задачи</b> — <span class="md">Разбить TODO на конкретные задачи с описанием, приоритетом, ответственными и критериями завершения.</span></li>
+<li><span class="badge">Средний</span> <b>Дальнейшие шаги</b> — <span class="md">Добавить раздел с конкретными шагами развития: ближайшие цели, приоритеты, ожидаемые результаты и сроки.</span></li>
 </ol>
 <h2>Проверка требований</h2>
 <details class="item" open>
 <summary><span class="title">Текущий статус</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Указано текущее состояние проекта: что уже реализовано, что работает и на какой стадии находится проект.</p>
-<p><span class="k">Причина</span>Указано только, что проект в активной разработке и релиз не назначен; не описано, что уже реализовано и что работает.</p>
-<p><span class="k">Обнаруженная проблема</span>Нет конкретики о реализованных функциях и работоспособности проекта.</p>
-<p><span class="k">Последствия</span>Новая команда не сможет понять, какие части системы готовы, а какие ещё в работе.</p>
-<p><span class="k">Рекомендация</span>Добавить перечень реализованных функций, работающих модулей и текущей стадии проекта.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Проект в активной разработке. Релиз не назначен.»</li>
-<li>STATIC_CODE_AUDIT.md: указаны 22 страницы, 7 API-обработчиков, но не сказано, что из этого работает.</li>
-</ul><p class="muted">ID: current_status · Категория: Контекст · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
-</div>
-</details>
-<details class="item" open>
-<summary><span class="title">Исходный код</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
-<div class="body">
-<p><span class="k">Требование</span>Указано, где находится исходный код (репозиторий или структура файлов) и из каких модулей и компонентов состоит проект.</p>
-<p><span class="k">Причина</span>Указаны каталоги app, components, lib и метрики файлов, но нет ссылки на репозиторий и описания назначения модулей и компонентов.</p>
-<p><span class="k">Обнаруженная проблема</span>Отсутствует ссылка на репозиторий и описание состава модулей/компонентов.</p>
-<p><span class="k">Последствия</span>Новая команда не сможет быстро сориентироваться в коде и понять, где искать нужную логику.</p>
-<p><span class="k">Рекомендация</span>Указать URL репозитория и добавить краткое описание структуры каталогов и ключевых модулей.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>STATIC_CODE_AUDIT.md: «структура проекта включает каталоги/файлы: app, components, lib»</li>
-<li>STATIC_CODE_AUDIT.md: «Проанализировано файлов кода: 58, строк: 5065»</li>
-<li>README.md: ссылка на репозиторий отсутствует.</li>
-</ul><p class="muted">ID: source_code · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Указано текущее состояние проекта: что уже реализовано, что работает и на какой стадии находится проект.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Указано только, что проект в активной разработке и релиз не назначен; не описано, что уже реализовано и что работает.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>Нет перечня реализованных функций и подтверждения работоспособности текущей версии.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Новая команда не сможет понять, какие части продукта готовы, а какие ещё в работе.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Добавить раздел о текущем состоянии: реализованные модули, работающие сценарии, известные ограничения и стадия проекта.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: «Проект в активной разработке. Релиз не назначен.»</p></div></li>
+<li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: «Тип проекта: Next.js (React)»</p></div></li>
+</ul></div><p class="muted">ID: current_status · Категория: Контекст · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Инструкция установки и запуска</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Есть пошаговая инструкция установки, настройки и команды запуска проекта.</p>
-<p><span class="k">Причина</span>Есть только общая фраза о стандартном запуске Next.js и npm-скрипты, но нет пошаговой инструкции установки и настройки.</p>
-<p><span class="k">Обнаруженная проблема</span>Отсутствует пошаговая инструкция установки, настройки окружения и запуска.</p>
-<p><span class="k">Последствия</span>Новая команда может столкнуться с трудностями при первом запуске проекта.</p>
-<p><span class="k">Рекомендация</span>Добавить пошаговую инструкцию: установка зависимостей, настройка переменных окружения, команды dev/build/start.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Стандартный запуск Next.js приложения после установки зависимостей.»</li>
-<li>package.json: скрипты dev, build, start, lint</li>
-</ul><p class="muted">ID: install_run · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Есть пошаговая инструкция установки, настройки и команды запуска проекта.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Есть только общая фраза о стандартном запуске Next.js после установки зависимостей; пошаговой инструкции установки, настройки и запуска нет.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>Отсутствуют конкретные команды установки, настройки окружения и запуска.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Новая команда может не воспроизвести запуск проекта без дополнительного изучения репозитория.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Добавить пошаговую инструкцию: установка зависимостей, настройка переменных окружения, команды dev/build/start и проверка работоспособности.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: «Стандартный запуск Next.js приложения после установки зависимостей.»</p></div></li>
+<li class="md-item"><div class="md"><p>package.json: скрипты dev, build, start, lint</p></div></li>
+</ul></div><p class="muted">ID: install_run · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Результаты тестирования</span><span class="badge bad">✖ Отсутствует</span><span class="badge">Высокий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Описаны проведённые проверки: какие тесты запускались, их результаты и покрытие.</p>
-<p><span class="k">Причина</span>В материалах прямо указано, что автотестов нет и сведения о прогоне не приложены.</p>
-<p><span class="k">Обнаруженная проблема</span>Тестирование не проводилось или не задокументировано.</p>
-<p><span class="k">Последствия</span>Новая команда не сможет оценить качество и регрессионные риски при доработках.</p>
-<p><span class="k">Рекомендация</span>Добавить описание проведённых проверок, результаты и план внедрения автотестов.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>docs/notes.md: «автотестов нет, сведения о прогоне не приложены»</li>
-<li>STATIC_CODE_AUDIT.md: «Автотесты не обнаружены»</li>
-</ul><p class="muted">ID: testing · Категория: Качество · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Описаны проведённые проверки: какие тесты запускались, их результаты и покрытие.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>В материалах прямо указано, что автотестов нет, а сведения о прогоне и результатах проверок не приложены.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>Отсутствуют тесты, результаты их запуска и данные о покрытии.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Новая команда не сможет оценить качество и регрессионные риски проекта.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Добавить описание тестовой стратегии, перечень существующих проверок, результаты последнего прогона и покрытие; при отсутствии тестов — план их внедрения.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>docs/notes.md: «Проблема тестирования: автотестов нет, сведения о прогоне не приложены.»</p></div></li>
+<li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: «Автотесты не обнаружены: нет каталогов tests/<strong>tests</strong> и файлов <em>.test.</em> / <em>.spec.</em>.»</p></div></li>
+</ul></div><p class="muted">ID: testing · Категория: Качество · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Незавершённые задачи</span><span class="badge warn">? Требует уточнения</span><span class="badge">Средний</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Перечислены незавершённые задачи и то, что осталось сделать.</p>
-<p><span class="k">Причина</span>Есть только общий TODO «навести порядок в маршрутах, SEO, комментариях и тестах» без конкретных задач и приоритетов.</p>
-<p><span class="k">Обнаруженная проблема</span>Незавершённые задачи описаны слишком обобщённо.</p>
-<p><span class="k">Последствия</span>Новая команда не сможет спланировать работу и оценить объём оставшихся задач.</p>
-<p><span class="k">Рекомендация</span>Детализировать незавершённые задачи с приоритетами и критериями готовности.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>docs/notes.md: «TODO: навести порядок в маршрутах, SEO, комментариях и тестах.»</li>
-<li>README.md: «В планах — навести порядок в коде и документации.»</li>
-</ul><p class="muted">ID: unfinished_tasks · Категория: Планы · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Перечислены незавершённые задачи и то, что осталось сделать.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Есть общий TODO «навести порядок в маршрутах, SEO, комментариях и тестах», но он не декомпозирован на конкретные незавершённые задачи.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>Незавершённые задачи описаны слишком обобщённо, без приоритетов и критериев готовности.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Новая команда не сможет спланировать работу и понять объём оставшихся задач.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Разбить TODO на конкретные задачи с описанием, приоритетом, ответственными и критериями завершения.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>docs/notes.md: «TODO: навести порядок в маршрутах, SEO, комментариях и тестах.»</p></div></li>
+<li class="md-item"><div class="md"><p>README.md: «В планах — навести порядок в коде и документации.»</p></div></li>
+</ul></div><p class="muted">ID: unfinished_tasks · Категория: Планы · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Дальнейшие шаги</span><span class="badge warn">? Требует уточнения</span><span class="badge">Средний</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Описаны дальнейшие шаги развития проекта.</p>
-<p><span class="k">Причина</span>Дальнейшие шаги описаны одной общей фразой без конкретных направлений развития.</p>
-<p><span class="k">Обнаруженная проблема</span>Планы развития не конкретизированы.</p>
-<p><span class="k">Последствия</span>Новая команда не поймёт приоритеты и ожидаемое направление развития проекта.</p>
-<p><span class="k">Рекомендация</span>Описать конкретные дальнейшие шаги с приоритетами и ожидаемыми результатами.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: «В планах — навести порядок в коде и документации.»</li>
-<li>docs/notes.md: «TODO: навести порядок в маршрутах, SEO, комментариях и тестах.»</li>
-</ul><p class="muted">ID: next_steps · Категория: Планы · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Описаны дальнейшие шаги развития проекта.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Дальнейшие шаги описаны только общей фразой о наведении порядка в коде и документации, без конкретных направлений развития.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>Нет конкретного плана дальнейшего развития проекта.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Новая команда не поймёт приоритеты и ожидаемые результаты после передачи.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Добавить раздел с конкретными шагами развития: ближайшие цели, приоритеты, ожидаемые результаты и сроки.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: «В планах — навести порядок в коде и документации.»</p></div></li>
+<li class="md-item"><div class="md"><p>docs/notes.md: «TODO: навести порядок в маршрутах, SEO, комментариях и тестах.»</p></div></li>
+</ul></div><p class="muted">ID: next_steps · Категория: Планы · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <details class="item">
 <summary><span class="title">Цель проекта</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Описано, какую проблему решает проект, для кого он предназначен и какую ценность даёт.</p>
-<p><span class="k">Причина</span>В README.md явно описано, какую проблему решает сервис, для кого он предназначен и какую ценность даёт.</p>
-<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
-<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Nebula Board — веб-сервис для команд, который позволяет пользователям вести доски задач, раскладывать задачи по колонкам и следить за сроками.»</li>
-<li>README.md: «Сервис предназначен для небольших продуктовых команд и студий.»</li>
-</ul><p class="muted">ID: project_goal · Категория: Контекст · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Описано, какую проблему решает проект, для кого он предназначен и какую ценность даёт.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>В README описано, какую проблему решает сервис, для кого он предназначен и какую ценность даёт.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>не обнаружена</p></div></div><div class="field"><span class="k">Последствия</span><div class="md"><p>рисков не обнаружено</p></div></div><div class="field"><span class="k">Рекомендация</span><div class="md"><p>Поддерживайте сведения в актуальном состоянии.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: «Nebula Board — веб-сервис для команд, который позволяет пользователям вести доски задач, раскладывать задачи по колонкам и следить за сроками.»</p></div></li>
+<li class="md-item"><div class="md"><p>README.md: «Сервис предназначен для небольших продуктовых команд и студий.»</p></div></li>
+</ul></div><p class="muted">ID: project_goal · Категория: Контекст · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Исходный код</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<div class="field"><span class="k">Требование</span><div class="md"><p>Указано, где находится исходный код (репозиторий или структура файлов) и из каких модулей и компонентов состоит проект.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Указано, что код находится в репозитории nextjs-nebula-board, и приведена структура проекта с каталогами и метриками.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>не обнаружена</p></div></div><div class="field"><span class="k">Последствия</span><div class="md"><p>рисков не обнаружено</p></div></div><div class="field"><span class="k">Рекомендация</span><div class="md"><p>Поддерживайте сведения в актуальном состоянии.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>project.name: «nextjs-nebula-board»</p></div></li>
+<li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: «Исходный код проекта: 58 файлов, 5065 строк; структура проекта включает каталоги/файлы: app, components, lib.»</p></div></li>
+</ul></div><p class="muted">ID: source_code · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <details class="item">
 <summary><span class="title">Зависимости</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Перечислены зависимости проекта (языки, библиотеки, сервисы) с версиями или способом установки.</p>
-<p><span class="k">Причина</span>В package.json перечислены зависимости с точными версиями, а в аудите продублирован их список и npm-скрипты.</p>
-<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
-<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>package.json: next@14.1.0, react@18.2.0, zod@3.22.4, typescript@5.3.3 и др.</li>
-<li>STATIC_CODE_AUDIT.md: «npm-скрипты: build, dev, lint, start»</li>
-</ul><p class="muted">ID: dependencies · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Перечислены зависимости проекта (языки, библиотеки, сервисы) с версиями или способом установки.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>В package.json перечислены зависимости с версиями, а в аудите подтверждён состав зависимостей и npm-скрипты.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>не обнаружена</p></div></div><div class="field"><span class="k">Последствия</span><div class="md"><p>рисков не обнаружено</p></div></div><div class="field"><span class="k">Рекомендация</span><div class="md"><p>Поддерживайте сведения в актуальном состоянии.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>package.json: зависимости next@14.1.0, react@18.2.0, react-dom@18.2.0, zod@3.22.4, clsx@2.1.0, date-fns@3.3.1</p></div></li>
+<li class="md-item"><div class="md"><p>package.json: devDependencies typescript@5.3.3, eslint@8.56.0, eslint-config-next@14.1.0</p></div></li>
+</ul></div><p class="muted">ID: dependencies · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <details class="item">
 <summary><span class="title">Известные ошибки</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Перечислены известные ошибки, ограничения и обходные пути.</p>
-<p><span class="k">Причина</span>В docs/notes.md перечислены известные проблемы: маршрутизация, SEO, отсутствие комментариев и тестов.</p>
-<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
-<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>docs/notes.md: «Проблема маршрутизации: 3 route groups, 5 динамических сегментов...»</li>
-<li>docs/notes.md: «Проблема SEO: у 22 из 22 страниц нет метаданных...»</li>
-<li>docs/notes.md: «Проблема поддержки кода: в коде 0 комментариев...»</li>
-</ul><p class="muted">ID: known_issues · Категория: Качество · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Перечислены известные ошибки, ограничения и обходные пути.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>В заметках и аудите перечислены конкретные известные проблемы: маршрутизация, SEO, отсутствие комментариев и тестов.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>не обнаружена</p></div></div><div class="field"><span class="k">Последствия</span><div class="md"><p>рисков не обнаружено</p></div></div><div class="field"><span class="k">Рекомендация</span><div class="md"><p>Поддерживайте сведения в актуальном состоянии.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>docs/notes.md: «Проблема маршрутизации: 3 route groups, 5 динамических сегментов, слот @modal, перехватывающий маршрут, 3 legacy-маршрута и правила в next.config и middleware; карты маршрутов нет.»</p></div></li>
+<li class="md-item"><div class="md"><p>docs/notes.md: «Проблема SEO: у 22 из 22 страниц нет метаданных...»</p></div></li>
+<li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: «Строк-комментариев: 0 из 5065 (0.0%).»</p></div></li>
+</ul></div><p class="muted">ID: known_issues · Категория: Качество · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
 </div>
 </details>
 <footer>Handover AI · схема отчёта 1.0 · Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</footer>

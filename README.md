@@ -109,7 +109,11 @@ handover analyze --input assets/examples/unclear.json --mode deterministic
 - **Точная формула готовности** без округления промежуточных значений:
   `Σ весов present / Σ весов всех пунктов × 100%` (по умолчанию веса равны 1).
 - **Экспорт** отчёта в JSON, Markdown, TXT и **HTML** (самодостаточный
-  красивый отчёт со встроенными стилями) — CLI и Desktop.
+  красивый отчёт со встроенными стилями; в Desktop формат HTML выбран по
+  умолчанию). Поля отчёта в Desktop и HTML-отчёте рендерятся общим
+  **Markdown-парсером** (заголовки, списки, цитаты, код, таблицы, ссылки);
+  в Desktop рендеринг включён по умолчанию и переключается чекбоксом
+  «Markdown».
 - **CLI-first:** `handover analyze | checklist | example | explain`, скрипты
   `scripts/analyze-repo.py` (анализ документации любого репозитория) и
   `scripts/demo.sh` (сценарий кейса 02).
@@ -136,7 +140,7 @@ project-handover/
 ├── install.sh                     # установка одной командой: Linux / macOS
 ├── install.ps1 / install.cmd      # установка одной командой: Windows
 ├── crates/
-│   ├── core/                      # handover-core: модели, чек-лист, checker, analyzer, report (HTML/MD/TXT/JSON), explain
+│   ├── core/                      # handover-core: модели, чек-лист, checker, analyzer, report (HTML/MD/TXT/JSON), markdown-парсер, explain
 │   ├── ai/                        # handover-ai: 8 AI-провайдеров (OpenAI-совместимые + Anthropic), выбор ключа/модели
 │   ├── cli/                       # handover-cli: бинарник `handover` (analyze/checklist/example/explain)
 │   ├── desktop/                   # handover-desktop: egui/eframe UI (дизайн, чек-лист, инструкция)
@@ -434,9 +438,11 @@ cargo build --release -p handover-desktop
    и приоритету, раскрывающиеся карточки с причиной, проблемой, последствиями,
    рекомендацией; при резервном режиме — причина и замечания к ответу AI.
    «Повторить анализ» перезапускает проверку. Рядом с кнопкой «Экспорт отчёта»
-   выбирается формат (Markdown, HTML, JSON, TXT): формат определяет имя файла и
-   фильтр в диалоге, а если ввести другое поддерживаемое расширение — оно
-   имеет приоритет.
+   выбирается формат (по умолчанию HTML, также Markdown, JSON, TXT): формат
+   определяет имя файла и фильтр в диалоге, а если ввести другое
+   поддерживаемое расширение — оно имеет приоритет. Причины, проблемы,
+   рекомендации и подтверждения рендерятся Markdown-парсером (чекбокс
+   «Markdown» включён по умолчанию).
 4. **Чек-лист:** отдельный экран со всеми 9 требованиями, категориями,
    приоритетами, весами и пояснением формулы готовности.
 5. **Настройки:** режим анализа по умолчанию (общий с CLI); выбор
@@ -503,10 +509,13 @@ Readiness = Σ весов пунктов present / Σ весов всех пун
 - `cpp-imgui-pulsedeck-deterministic.{json,md,html}` и
   `cpp-imgui-pulsedeck-ai.{json,html}`.
 
-AI-ответы вариативны: для `cpp-imgui-pulsedeck` отдельный реальный AI-прогон в
-HTML дал **77.78%** (2 unclear: `install_run`, `testing`), тогда как JSON-прогон
-— 66.67% (3 unclear, включая `dependencies`). Оба варианта честно показывают,
-что без уточнений проект передавать нельзя. Ключи API в отчёты не попадают.
+AI-ответы вариативны: сохранённые JSON и HTML — результаты разных реальных
+вызовов. Для `nextjs-nebula-board` JSON-прогон дал **33.33%** (3 present,
+1 missing, 5 unclear), HTML-прогон — **44.44%** (4 present, 1 missing,
+4 unclear); для `cpp-imgui-pulsedeck` JSON — **66.67%** (6 present, 3 unclear),
+HTML-прогон после обновления — **66.67%** (ранее отдельный прогон давал
+**77.78%**, 2 unclear). Все варианты честно показывают, что без уточнений
+проект передавать нельзя. Ключи API в отчёты не попадают.
 
 ```bash
 # Next.js: запутанный роутинг, слабое SEO, код без комментариев
@@ -565,8 +574,8 @@ python3 scripts/analyze-repo.py examples/projects/cpp-imgui-pulsedeck --mode ai 
    ключ → «Сохранить ключ» → повторите шаг 1–4; в шапке отчёта появится
    `AI-анализ · <провайдер> / <модель>`. Без ключа тот же сценарий полностью
    работает офлайн в детерминированном режиме — AI для демо не обязателен.
-6. **Экспорт для жюри:** выберите формат HTML → «Экспорт отчёта» → готовый
-   самодостаточный файл (примеры — в `examples/reports/`).
+6. **Экспорт для жюри:** формат HTML уже выбран по умолчанию → «Экспорт
+   отчёта» → готовый самодостаточный файл (примеры — в `examples/reports/`).
 
 Тот же сценарий из терминала — командами из таблицы выше, скриптом
 `./scripts/demo.sh` или `python3 scripts/analyze-repo.py . --mode deterministic`
@@ -580,7 +589,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-- 107 автоматических тестов: Core (35), AI (30), CLI (19), Desktop (13),
+- 111 автоматических тестов: Core (47), AI (30), CLI (19), Desktop (5),
   Platform (10).
 - Тесты **не обращаются** к реальным AI-сервисам: используется локальный mock
   HTTP-сервер (OpenAI-совместимый и Anthropic Messages API), проверяются
@@ -624,7 +633,7 @@ cargo build --release -p handover-cli -p handover-desktop
 
 Статус проверки:
 
-- **Linux (Kali, rustc 1.100.1):** сборка, 107 тестов, fmt, clippy, запуск
+- **Linux (Kali, rustc 1.100.1):** сборка, 111 тестов, fmt, clippy, запуск
   Desktop под Xvfb и ручной сценарий — проверены локально. `./install.sh`
   проверен полностью (release-сборка, установка в `~/.local/bin`, ярлык в
   меню, `handover --version`). Ввод, сохранение и удаление API-ключа в

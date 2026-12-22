@@ -144,7 +144,7 @@ pub fn readiness(ui: &mut Ui, percent: f64) {
 }
 /// Карточка пункта проверки: заголовок, статус, приоритет и раскрываемые
 /// причина, проблема, последствия, рекомендация и подтверждение.
-pub fn issue_card(ui: &mut Ui, issue: &AnalysisResult, open: bool) -> bool {
+pub fn issue_card(ui: &mut Ui, issue: &AnalysisResult, open: bool, markdown: bool) -> bool {
     card(ui, BG, |ui| {
         ui.set_width(ui.available_width());
         let mut clicked = false;
@@ -174,6 +174,13 @@ pub fn issue_card(ui: &mut Ui, issue: &AnalysisResult, open: bool) -> bool {
                 .unwrap_or_else(|| "Рисков не обнаружено.".to_string());
             let evidence = if issue.evidence.is_empty() {
                 "—".to_string()
+            } else if markdown {
+                issue
+                    .evidence
+                    .iter()
+                    .map(|item| format!("- {}", item.replace('\n', " ")))
+                    .collect::<Vec<_>>()
+                    .join("\n")
             } else {
                 issue
                     .evidence
@@ -195,7 +202,11 @@ pub fn issue_card(ui: &mut Ui, issue: &AnalysisResult, open: bool) -> bool {
                 ("Подтверждение", evidence),
             ] {
                 ui.label(RichText::new(name).color(MUTED).size(12.0));
-                ui.label(text);
+                if markdown {
+                    crate::markdown::render_markdown(ui, &text);
+                } else {
+                    ui.label(text);
+                }
             }
             ui.label(
                 RichText::new(format!("Источник: {}", issue.source.label()))

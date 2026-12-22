@@ -1276,6 +1276,32 @@ fn html_report_is_self_contained_and_escapes_user_data() {
 }
 
 #[test]
+fn html_report_renders_markdown_in_fields_and_evidence() {
+    let project = Project {
+        name: "Markdown Report".to_string(),
+        description: String::new(),
+        materials: vec![ProjectMaterial::new(
+            "README.md",
+            "# Markdown Report\n\n## Цель проекта\nСервис для команд **позволяет** пользователям вести `задачи` и читать [документацию](https://example.com/docs).\n\n## Известные ограничения\n- Проблема: на Windows **не работает** импорт, обходной путь — [инструкция](https://example.com/workaround).\n",
+        )],
+    };
+    let report =
+        block_on(analyze(&project, AnalysisOptions::deterministic(), None)).expect("отчёт");
+    let html = render_html(&report);
+
+    assert!(html.contains("class=\"md\""), "{html}");
+    assert!(html.contains("<strong>позволяет</strong>"), "{html}");
+    assert!(html.contains("<code>задачи</code>"), "{html}");
+    assert!(html.contains(
+        "<a href=\"https://example.com/docs\" rel=\"noopener noreferrer\">документацию</a>"
+    ));
+    assert!(html.contains("<strong>не работает</strong>"), "{html}");
+    assert!(html.contains("<a href=\"https://example.com/workaround\""));
+    assert!(!html.contains("<script"));
+    assert!(!html.contains("<link"));
+}
+
+#[test]
 fn explainer_describes_static_analysis_stages() {
     let text = explainer();
     for needle in [

@@ -42,10 +42,36 @@ h2 { font-size: 20px; margin: 28px 0 12px; }
 .badge.warn { color: var(--warn); border-color: rgba(227,179,65,.4); }
 .badge.crit { background: var(--text); color: var(--bg); border-color: var(--text); }
 .item .body { padding: 4px 18px 16px 32px; border-top: 1px solid var(--border); }
-.item .body p { margin: 10px 0 0; }
+.item .body .field { margin-top: 10px; }
+.item .body .field:first-of-type { margin-top: 0; }
 .k { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
 .item ul { margin: 4px 0 0; padding-left: 18px; }
 .item li { margin: 2px 0; }
+.md { font-size: 14px; line-height: 1.5; }
+.md > :first-child { margin-top: 0; }
+.md p { margin: 6px 0 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 10px 0 4px; font-size: 1.05em; }
+.md ul, .md ol { margin: 6px 0 0; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md .task-list { list-style: none; padding-left: 4px; }
+.md .task-box { color: var(--muted); }
+.md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+.md pre { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 8px 0 0; }
+.md pre code { background: none; border: none; padding: 0; font-size: 12.5px; }
+.md blockquote { margin: 8px 0 0; padding: 4px 12px; border-left: 3px solid var(--border); color: var(--muted); }
+.md blockquote p { margin: 4px 0; }
+.md .table-wrap { overflow-x: auto; margin-top: 8px; }
+.md table { border-collapse: collapse; font-size: 13px; width: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
+.md th { background: var(--surface); font-weight: 600; }
+.md a { color: #9dbcff; text-decoration: underline; }
+.md hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.md del { color: var(--muted); }
+.md-item { margin: 4px 0; }
+.md-item .md p { margin: 0; }
+.verdict .md p { margin: 0 0 6px; }
+.banner .md { font-size: 13px; }
+.banner .md p { margin: 4px 0 0; }
 footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 @media (max-width: 720px) { .hero { flex-direction: column; align-items: flex-start; } .stats { grid-template-columns: repeat(2, 1fr); } .item .body { padding-left: 18px; } }
 @media print { body { background:#fff; color:#111; } .hero, .stat, .item, .recs li { background:#fff; border-color:#ccc; } .ring-inner { background:#fff; } .k, .muted, .meta, .disclaimer, footer { color:#555; } .badge.crit { background:#111; color:#fff; } }
@@ -56,11 +82,11 @@ footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border
 <header class="top">
 <div class="brand">HANDOVER AI · PROJECT HANDOVER REPORT</div>
 <h1>nextjs-nebula-board</h1>
-<p class="meta">Анализ от 2026-12-22T03:43:49Z · Режим: Детерминированный режим (без AI)</p>
+<p class="meta">Анализ от 2026-12-22T04:31:25Z · Режим: Детерминированный режим (без AI)</p>
 </header>
 <section class="hero">
 <div class="ring" style="--p:33.33"><div class="ring-inner"><strong>33.33%</strong><span>готовность</span></div></div>
-<div class="verdict"><h2>Нужны уточнения</h2><p>Подтверждено 3 из 9 пунктов. Требуют уточнения: 6. Критических проблем: 1.</p><p class="muted">Формула: 3 из 9 пунктов present; сумма весов — 3 из 9.</p></div>
+<div class="verdict"><h2>Нужны уточнения</h2><div class="md"><p>Подтверждено 3 из 9 пунктов. Требуют уточнения: 6. Критических проблем: 1.</p></div><p class="muted">Формула: 3 из 9 пунктов present; сумма весов — 3 из 9.</p></div>
 </section>
 <p class="disclaimer">Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</p>
 <section class="stats">
@@ -71,122 +97,119 @@ footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border
 </section>
 <h2>Рекомендации по приоритету</h2>
 <ol class="recs">
-<li><span class="badge crit">Критический</span> <b>Инструкция установки и запуска</b> — Добавьте пошаговую инструкцию: подготовка окружения, установка зависимостей, настройка и точные команды запуска.</li>
-<li><span class="badge">Высокий</span> <b>Текущий статус</b> — Укажите текущую стадию проекта и перечислите, какие модули или функции уже реализованы, а какие ещё нет.</li>
-<li><span class="badge">Высокий</span> <b>Результаты тестирования</b> — Укажите, как запускать тесты, и приложите результаты последнего прогона: количество тестов, статус и покрытие.</li>
-<li><span class="badge">Высокий</span> <b>Известные ошибки</b> — Опишите известные ошибки и ограничения: симптомы, условия воспроизведения и обходные пути, если они есть.</li>
-<li><span class="badge">Средний</span> <b>Незавершённые задачи</b> — Перечислите незавершённые задачи с кратким описанием и текущим состоянием каждой из них.</li>
-<li><span class="badge">Средний</span> <b>Дальнейшие шаги</b> — Опишите ближайшие шаги развития: какие функции добавить, что улучшить и к каким срокам или релизам это привязано.</li>
+<li><span class="badge crit">Критический</span> <b>Инструкция установки и запуска</b> — <span class="md">Добавьте пошаговую инструкцию: подготовка окружения, установка зависимостей, настройка и точные команды запуска.</span></li>
+<li><span class="badge">Высокий</span> <b>Текущий статус</b> — <span class="md">Укажите текущую стадию проекта и перечислите, какие модули или функции уже реализованы, а какие ещё нет.</span></li>
+<li><span class="badge">Высокий</span> <b>Результаты тестирования</b> — <span class="md">Укажите, как запускать тесты, и приложите результаты последнего прогона: количество тестов, статус и покрытие.</span></li>
+<li><span class="badge">Высокий</span> <b>Известные ошибки</b> — <span class="md">Опишите известные ошибки и ограничения: симптомы, условия воспроизведения и обходные пути, если они есть.</span></li>
+<li><span class="badge">Средний</span> <b>Незавершённые задачи</b> — <span class="md">Перечислите незавершённые задачи с кратким описанием и текущим состоянием каждой из них.</span></li>
+<li><span class="badge">Средний</span> <b>Дальнейшие шаги</b> — <span class="md">Опишите ближайшие шаги развития: какие функции добавить, что улучшить и к каким срокам или релизам это привязано.</span></li>
 </ol>
 <h2>Проверка требований</h2>
 <details class="item" open>
 <summary><span class="title">Инструкция установки и запуска</span><span class="badge warn">? Требует уточнения</span><span class="badge crit">Критический</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Есть пошаговая инструкция установки, настройки и команды запуска проекта.</p>
-<p><span class="k">Причина</span>Сведения неполные: подтверждено — раздел об установке или запуске; не хватает — команды установки и запуска.</p>
-<p><span class="k">Обнаруженная проблема</span>По пункту «Инструкция установки и запуска» отсутствуют обязательные сведения: команды установки и запуска.</p>
-<p><span class="k">Последствия</span>Новая команда не сможет локально собрать и запустить проект, что затянет ввод в работу и замедлит исправление ошибок.</p>
-<p><span class="k">Рекомендация</span>Добавьте пошаговую инструкцию: подготовка окружения, установка зависимостей, настройка и точные команды запуска.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: Стандартный запуск Next.js приложения после установки зависимостей.</li>
-</ul><p class="muted">ID: install_run · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Есть пошаговая инструкция установки, настройки и команды запуска проекта.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Сведения неполные: подтверждено — раздел об установке или запуске; не хватает — команды установки и запуска.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>По пункту «Инструкция установки и запуска» отсутствуют обязательные сведения: команды установки и запуска.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Новая команда не сможет локально собрать и запустить проект, что затянет ввод в работу и замедлит исправление ошибок.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Добавьте пошаговую инструкцию: подготовка окружения, установка зависимостей, настройка и точные команды запуска.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: Стандартный запуск Next.js приложения после установки зависимостей.</p></div></li>
+</ul></div><p class="muted">ID: install_run · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Текущий статус</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Указано текущее состояние проекта: что уже реализовано, что работает и на какой стадии находится проект.</p>
-<p><span class="k">Причина</span>Сведения неполные: подтверждено — описание стадии или статуса; не хватает — что реализовано и что осталось.</p>
-<p><span class="k">Обнаруженная проблема</span>По пункту «Текущий статус» отсутствуют обязательные сведения: что реализовано и что осталось.</p>
-<p><span class="k">Последствия</span>Команда не сможет понять, что уже работает, а что находится в процессе, и будет вынуждена проверять это вручную.</p>
-<p><span class="k">Рекомендация</span>Укажите текущую стадию проекта и перечислите, какие модули или функции уже реализованы, а какие ещё нет.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: раздел «Статус»</li>
-</ul><p class="muted">ID: current_status · Категория: Контекст · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Указано текущее состояние проекта: что уже реализовано, что работает и на какой стадии находится проект.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Сведения неполные: подтверждено — описание стадии или статуса; не хватает — что реализовано и что осталось.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>По пункту «Текущий статус» отсутствуют обязательные сведения: что реализовано и что осталось.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Команда не сможет понять, что уже работает, а что находится в процессе, и будет вынуждена проверять это вручную.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Укажите текущую стадию проекта и перечислите, какие модули или функции уже реализованы, а какие ещё нет.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: раздел «Статус»</p></div></li>
+</ul></div><p class="muted">ID: current_status · Категория: Контекст · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Результаты тестирования</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Описаны проведённые проверки: какие тесты запускались, их результаты и покрытие.</p>
-<p><span class="k">Причина</span>Сведения неполные: подтверждено — упоминание тестов или проверок; не хватает — результаты, статус или покрытие.</p>
-<p><span class="k">Обнаруженная проблема</span>По пункту «Результаты тестирования» отсутствуют обязательные сведения: результаты, статус или покрытие.</p>
-<p><span class="k">Последствия</span>Без результатов тестирования нельзя оценить надёжность текущей версии и понять, какие сценарии уже проверены.</p>
-<p><span class="k">Рекомендация</span>Укажите, как запускать тесты, и приложите результаты последнего прогона: количество тестов, статус и покрытие.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>STATIC_CODE_AUDIT.md: - Автотесты не обнаружены: нет каталогов tests/__tests__ и файлов *.test.* / *.spec.*.</li>
-</ul><p class="muted">ID: testing · Категория: Качество · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Описаны проведённые проверки: какие тесты запускались, их результаты и покрытие.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Сведения неполные: подтверждено — упоминание тестов или проверок; не хватает — результаты, статус или покрытие.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>По пункту «Результаты тестирования» отсутствуют обязательные сведения: результаты, статус или покрытие.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Без результатов тестирования нельзя оценить надёжность текущей версии и понять, какие сценарии уже проверены.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Укажите, как запускать тесты, и приложите результаты последнего прогона: количество тестов, статус и покрытие.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: - Автотесты не обнаружены: нет каталогов tests/<strong>tests</strong> и файлов <em>.test.</em> / <em>.spec.</em>.</p></div></li>
+</ul></div><p class="muted">ID: testing · Категория: Качество · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Известные ошибки</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Перечислены известные ошибки, ограничения и обходные пути.</p>
-<p><span class="k">Причина</span>Сведения неполные: подтверждено — упоминание известных ошибок или ограничений; не хватает — конкретные проблемы или обходные пути.</p>
-<p><span class="k">Обнаруженная проблема</span>По пункту «Известные ошибки» отсутствуют обязательные сведения: конкретные проблемы или обходные пути.</p>
-<p><span class="k">Последствия</span>Команда потратит время на диагностику уже известных дефектов и может принять их за регрессию после изменений.</p>
-<p><span class="k">Рекомендация</span>Опишите известные ошибки и ограничения: симптомы, условия воспроизведения и обходные пути, если они есть.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>docs/notes.md: - Проблема маршрутизации: 3 route groups, 5 динамических сегментов, слот @modal, перехватывающий маршрут, 3 legacy-маршрута и правила в next.config и middleware; карты маршрутов не…</li>
-<li>docs/notes.md: - Проблема SEO: у 22 из 22 страниц нет метаданных, в корневом layout только title, нет sitemap.xml и robots.txt, legacy-страницы дублируются без canonical.</li>
-<li>docs/notes.md: - Проблема поддержки кода: в коде 0 комментариев, назначение модулей и неочевидные решения не объяснены.</li>
-</ul><p class="muted">ID: known_issues · Категория: Качество · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Перечислены известные ошибки, ограничения и обходные пути.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Сведения неполные: подтверждено — упоминание известных ошибок или ограничений; не хватает — конкретные проблемы или обходные пути.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>По пункту «Известные ошибки» отсутствуют обязательные сведения: конкретные проблемы или обходные пути.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Команда потратит время на диагностику уже известных дефектов и может принять их за регрессию после изменений.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Опишите известные ошибки и ограничения: симптомы, условия воспроизведения и обходные пути, если они есть.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>docs/notes.md: - Проблема маршрутизации: 3 route groups, 5 динамических сегментов, слот @modal, перехватывающий маршрут, 3 legacy-маршрута и правила в next.config и middleware; карты маршрутов не…</p></div></li>
+<li class="md-item"><div class="md"><p>docs/notes.md: - Проблема SEO: у 22 из 22 страниц нет метаданных, в корневом layout только title, нет sitemap.xml и robots.txt, legacy-страницы дублируются без canonical.</p></div></li>
+<li class="md-item"><div class="md"><p>docs/notes.md: - Проблема поддержки кода: в коде 0 комментариев, назначение модулей и неочевидные решения не объяснены.</p></div></li>
+</ul></div><p class="muted">ID: known_issues · Категория: Качество · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Незавершённые задачи</span><span class="badge warn">? Требует уточнения</span><span class="badge">Средний</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Перечислены незавершённые задачи и то, что осталось сделать.</p>
-<p><span class="k">Причина</span>Сведения неполные: подтверждено — упоминание незавершённых задач; не хватает — конкретный перечень оставшихся работ.</p>
-<p><span class="k">Обнаруженная проблема</span>По пункту «Незавершённые задачи» отсутствуют обязательные сведения: конкретный перечень оставшихся работ.</p>
-<p><span class="k">Последствия</span>Новая команда может не знать, какие работы уже начаты и что осталось сделать, и потратит время на повторное планирование.</p>
-<p><span class="k">Рекомендация</span>Перечислите незавершённые задачи с кратким описанием и текущим состоянием каждой из них.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>docs/notes.md: - TODO: навести порядок в маршрутах, SEO, комментариях и тестах.</li>
-</ul><p class="muted">ID: unfinished_tasks · Категория: Планы · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Перечислены незавершённые задачи и то, что осталось сделать.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Сведения неполные: подтверждено — упоминание незавершённых задач; не хватает — конкретный перечень оставшихся работ.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>По пункту «Незавершённые задачи» отсутствуют обязательные сведения: конкретный перечень оставшихся работ.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Новая команда может не знать, какие работы уже начаты и что осталось сделать, и потратит время на повторное планирование.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Перечислите незавершённые задачи с кратким описанием и текущим состоянием каждой из них.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>docs/notes.md: - TODO: навести порядок в маршрутах, SEO, комментариях и тестах.</p></div></li>
+</ul></div><p class="muted">ID: unfinished_tasks · Категория: Планы · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item" open>
 <summary><span class="title">Дальнейшие шаги</span><span class="badge warn">? Требует уточнения</span><span class="badge">Средний</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Описаны дальнейшие шаги развития проекта.</p>
-<p><span class="k">Причина</span>Сведения неполные: подтверждено — упоминание планов и дальнейшего развития; не хватает — конкретные шаги развития.</p>
-<p><span class="k">Обнаруженная проблема</span>По пункту «Дальнейшие шаги» отсутствуют обязательные сведения: конкретные шаги развития.</p>
-<p><span class="k">Последствия</span>Команда не поймёт стратегию развития продукта и приоритеты следующих итераций.</p>
-<p><span class="k">Рекомендация</span>Опишите ближайшие шаги развития: какие функции добавить, что улучшить и к каким срокам или релизам это привязано.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: В планах — навести порядок в коде и документации.</li>
-</ul><p class="muted">ID: next_steps · Категория: Планы · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Описаны дальнейшие шаги развития проекта.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>Сведения неполные: подтверждено — упоминание планов и дальнейшего развития; не хватает — конкретные шаги развития.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>По пункту «Дальнейшие шаги» отсутствуют обязательные сведения: конкретные шаги развития.</p></div></div>
+<div class="field"><span class="k">Последствия</span><div class="md"><p>Команда не поймёт стратегию развития продукта и приоритеты следующих итераций.</p></div></div>
+<div class="field"><span class="k">Рекомендация</span><div class="md"><p>Опишите ближайшие шаги развития: какие функции добавить, что улучшить и к каким срокам или релизам это привязано.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: В планах — навести порядок в коде и документации.</p></div></li>
+</ul></div><p class="muted">ID: next_steps · Категория: Планы · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item">
 <summary><span class="title">Цель проекта</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Описано, какую проблему решает проект, для кого он предназначен и какую ценность даёт.</p>
-<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: назначение проекта; польза и пользователи.</p>
-<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
-<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>README.md: Nebula Board — веб-сервис для команд, который позволяет пользователям вести доски задач, раскладывать задачи по колонкам и следить за сроками. Сервис предназначен для небольших про…</li>
-</ul><p class="muted">ID: project_goal · Категория: Контекст · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Описано, какую проблему решает проект, для кого он предназначен и какую ценность даёт.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>В содержимом материалов найдены все обязательные признаки: назначение проекта; польза и пользователи.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>не обнаружена</p></div></div><div class="field"><span class="k">Последствия</span><div class="md"><p>рисков не обнаружено</p></div></div><div class="field"><span class="k">Рекомендация</span><div class="md"><p>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>README.md: Nebula Board — веб-сервис для команд, который позволяет пользователям вести доски задач, раскладывать задачи по колонкам и следить за сроками. Сервис предназначен для небольших про…</p></div></li>
+</ul></div><p class="muted">ID: project_goal · Категория: Контекст · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item">
 <summary><span class="title">Исходный код</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Указано, где находится исходный код (репозиторий или структура файлов) и из каких модулей и компонентов состоит проект.</p>
-<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: ссылка на репозиторий или исходники; структура кода и модули.</p>
-<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
-<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>STATIC_CODE_AUDIT.md: Материал сгенерирован скриптом `scripts/analyze-repo.py`; исходный код не изменялся.</li>
-<li>STATIC_CODE_AUDIT.md: - Исходный код проекта: 58 файлов, 5065 строк; структура проекта включает каталоги/файлы: app, components, lib.</li>
-<li>STATIC_CODE_AUDIT.md: - Код полностью без комментариев: назначение модулей, инварианты и неочевидные решения не объяснены.</li>
-</ul><p class="muted">ID: source_code · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Указано, где находится исходный код (репозиторий или структура файлов) и из каких модулей и компонентов состоит проект.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>В содержимом материалов найдены все обязательные признаки: ссылка на репозиторий или исходники; структура кода и модули.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>не обнаружена</p></div></div><div class="field"><span class="k">Последствия</span><div class="md"><p>рисков не обнаружено</p></div></div><div class="field"><span class="k">Рекомендация</span><div class="md"><p>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: Материал сгенерирован скриптом <code>scripts/analyze-repo.py</code>; исходный код не изменялся.</p></div></li>
+<li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: - Исходный код проекта: 58 файлов, 5065 строк; структура проекта включает каталоги/файлы: app, components, lib.</p></div></li>
+<li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: - Код полностью без комментариев: назначение модулей, инварианты и неочевидные решения не объяснены.</p></div></li>
+</ul></div><p class="muted">ID: source_code · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <details class="item">
 <summary><span class="title">Зависимости</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
 <div class="body">
-<p><span class="k">Требование</span>Перечислены зависимости проекта (языки, библиотеки, сервисы) с версиями или способом установки.</p>
-<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: перечень зависимостей; версии или способ установки.</p>
-<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
-<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
-<p><span class="k">Подтверждение</span></p><ul><li>STATIC_CODE_AUDIT.md: - package.json: nebula-board@0.4.0; зависимости: @types/node@20.11.5, @types/react@18.2.48, @types/react-dom@18.2.18, clsx@2.1.0, date-fns@3.3.1, eslint@8.56.0, eslint-config-next@…</li>
-<li>STATIC_CODE_AUDIT.md: - Скрипт test в package.json не предусмотрен.</li>
-</ul><p class="muted">ID: dependencies · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
+<div class="field"><span class="k">Требование</span><div class="md"><p>Перечислены зависимости проекта (языки, библиотеки, сервисы) с версиями или способом установки.</p></div></div>
+<div class="field"><span class="k">Причина</span><div class="md"><p>В содержимом материалов найдены все обязательные признаки: перечень зависимостей; версии или способ установки.</p></div></div>
+<div class="field"><span class="k">Обнаруженная проблема</span><div class="md"><p>не обнаружена</p></div></div><div class="field"><span class="k">Последствия</span><div class="md"><p>рисков не обнаружено</p></div></div><div class="field"><span class="k">Рекомендация</span><div class="md"><p>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p></div></div>
+<div class="field"><span class="k">Подтверждение</span><ul><li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: - package.json: nebula-board@0.4.0; зависимости: @types/node@20.11.5, @types/react@18.2.48, @types/react-dom@18.2.18, clsx@2.1.0, date-fns@3.3.1, eslint@8.56.0, eslint-config-next@…</p></div></li>
+<li class="md-item"><div class="md"><p>STATIC_CODE_AUDIT.md: - Скрипт test в package.json не предусмотрен.</p></div></li>
+</ul></div><p class="muted">ID: dependencies · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
 </div>
 </details>
 <footer>Handover AI · схема отчёта 1.0 · Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</footer>

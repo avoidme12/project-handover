@@ -20,7 +20,7 @@ pub enum Screen {
 }
 
 /// Формат экспорта отчёта, выбираемый в интерфейсе.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportFormat {
     Markdown,
     Html,
@@ -31,8 +31,8 @@ pub enum ExportFormat {
 impl ExportFormat {
     /// Все форматы в порядке отображения.
     pub const ALL: [ExportFormat; 4] = [
-        ExportFormat::Markdown,
         ExportFormat::Html,
+        ExportFormat::Markdown,
         ExportFormat::Json,
         ExportFormat::Text,
     ];
@@ -99,6 +99,8 @@ pub struct App {
     pub settings: AppSettings,
     pub settings_notice: String,
     pub export_format: ExportFormat,
+    /// Рендерить Markdown в полях отчёта (включено по умолчанию).
+    pub report_markdown: bool,
     pub selected_provider: ProviderKind,
     pub ai_model_input: String,
     pub key_present: bool,
@@ -147,7 +149,8 @@ impl App {
             priority: None,
             settings,
             settings_notice,
-            export_format: ExportFormat::Markdown,
+            export_format: ExportFormat::Html,
+            report_markdown: true,
             selected_provider,
             ai_model_input,
             key_present: key_source.is_some(),
