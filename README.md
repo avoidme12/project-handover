@@ -10,19 +10,14 @@
 Desktop-приложение на Rust/egui. Оба используют одну и ту же бизнес-логику,
 чек-лист, формулу оценки и экспорт отчётов, поэтому результаты совпадают.
 
-![Экран «Новый анализ»](docs/screenshots/01-new-analysis.png)
-
-| Новый анализ | Отчёт | Чек-лист | Настройки | Инструкция |
-|---|---|---|---|---|
-| ![Новый анализ](docs/screenshots/01-new-analysis.png) | ![Отчёт](docs/screenshots/02-report.png) | ![Чек-лист](docs/screenshots/07-checklist.png) | ![Настройки](docs/screenshots/03-settings.png) | ![Инструкция](docs/screenshots/05-help.png) |
-
 > Оформление Desktop — тёмная тема из `project-handover-dark.zip`: тёмная
 > палитра, векторный пиксельный логотип «HAND» (`assets/logo.svg`),
 > моноширинные ASCII-иллюстрации, карточки с уголками, точечная сетка и
 > текстовые шкалы готовности (см. `DESIGN_INTEGRATION.md` §8).
 
-Пример самодостаточного HTML-отчёта (экспорт `handover analyze ... --output report.html`):
-[`docs/sample-report.html`](docs/sample-report.html) · [скриншот](docs/screenshots/06-html-report.png).
+Примеры отчётов (JSON, Markdown, HTML) по демо-проектам из `examples/projects/`
+лежат в `examples/reports/`; HTML-отчёт открывается в браузере как
+самодостаточная тёмная страница.
 
 ## Установка одной командой
 
@@ -152,11 +147,11 @@ project-handover/
 │   ├── fonts/                     # DejaVuSans.ttf (fallback для символов дизайна)
 │   ├── icon.svg, icon.ico         # иконки для ярлыков (Linux / Windows)
 │   └── logo.svg                   # векторный логотип «HAND» в сайдбаре
-├── docs/
-│   ├── screenshots/               # реальные скриншоты Desktop и HTML-отчёта
-│   ├── sample-report.html         # пример самодостаточного HTML-отчёта
-│   ├── slides/index.html          # 4 слайда для защиты (стрелки ←/→)
-│   └── PITCH_5MIN.md              # сценарий выступления на 5 минут + ответы на вопросы
+├── examples/
+│   ├── projects/                  # крупные демо-проекты для анализа
+│   │   ├── nextjs-nebula-board/   # Next.js: запутанный роутинг, слабое SEO, код без комментариев
+│   │   └── cpp-imgui-pulsedeck/   # C++/Dear ImGui: нативный системный монитор
+│   └── reports/                   # готовые отчёты Handover AI по этим проектам
 ├── scripts/
 │   ├── check-secrets.sh           # проверка, что секреты не попали в git (CI)
 │   ├── analyze-repo.py            # статический анализ документации любого репозитория
@@ -373,8 +368,8 @@ python3 scripts/analyze-repo.py /path/to/repo --mode deterministic
 python3 scripts/analyze-repo.py . --output report.html
 python3 scripts/analyze-repo.py /path/to/repo --provider openai --mode ai
 
-# Самоанализ документации Handover AI (без демо-фикстур в assets)
-python3 scripts/analyze-repo.py . --exclude assets --mode deterministic
+# Самоанализ документации Handover AI (без демо-фикстур и примеров)
+python3 scripts/analyze-repo.py . --exclude assets --exclude examples --mode deterministic
 
 # Демо кейса 02 из терминала: 100% → 77.78% → 88.89% → 100% и 0% unclear
 ./scripts/demo.sh
@@ -484,6 +479,48 @@ Readiness = Σ весов пунктов present / Σ весов всех пун
 - В отчёте всегда есть формула, веса и дисклеймер: оценка отражает
   комплектность материалов и не гарантирует качество проекта.
 
+## Крупные демо-проекты для анализа
+
+В `examples/projects/` лежат два больших учебных проекта, специально
+собранных с типичными проблемами передачи. `scripts/analyze-repo.py`
+дополнительно строит для них материал `STATIC_CODE_AUDIT.md`: карту
+маршрутов, SEO-аудит, подсчёт комментариев и TODO, зависимости, CMake/CTest и
+список файлов проверок. Именно на него опираются и детерминированный
+анализатор, и AI-провайдер.
+
+| Проект | Что внутри | Детерминированно | Через AI API (DeepSeek) |
+|---|---|---|---|
+| `examples/projects/nextjs-nebula-board` | Next.js 14 App Router (58 файлов кода, ~5 тыс. строк): 22 страницы, 3 route groups, 5 динамических сегментов, слот `@modal`, перехватывающий маршрут, 3 legacy-маршрута, правила в `next.config.mjs` и `middleware.ts`; у 22 из 22 страниц нет метаданных, в layout только `title`, нет sitemap/robots, 0 комментариев в коде, автотестов нет | **33.33%**: 3 present (`project_goal`, `source_code`, `dependencies`), 6 unclear, 0 missing; в цитатах — запутанная маршрутизация, слабое SEO, 0 комментариев | **33.33%**: 3 present, 5 unclear, 1 missing (`testing`); AI отдельно подтверждает конкретные проблемы маршрутизации, SEO и отсутствие комментариев |
+| `examples/projects/cpp-imgui-pulsedeck` | C++20 + Dear ImGui + GLFW + OpenGL (39 файлов кода, ~3.4 тыс. строк): CMake с FetchContent, панели CPU/памяти/дисков/сети/процессов, платформенный слой Linux/Windows, 4 файла тестов; версии зависимостей не зафиксированы (`master`, `docking`), команды сборки описаны общими словами, результатов прогона тестов нет | **66.67%**: 6 present, 3 unclear (`dependencies`, `install_run`, `testing`), 0 missing | **66.67%**: те же 3 unclear; AI указывает на плавающие теги `master`/`docking`, отсутствие точных команд CMake и результатов тестов |
+
+Готовые отчёты (JSON, Markdown и самодостаточный HTML) — в
+[`examples/reports/`](examples/reports/):
+
+- `nextjs-nebula-board-deterministic.{json,md,html}` и
+  `nextjs-nebula-board-ai.{json,html}`;
+- `cpp-imgui-pulsedeck-deterministic.{json,md,html}` и
+  `cpp-imgui-pulsedeck-ai.{json,html}`.
+
+AI-ответы вариативны: для `cpp-imgui-pulsedeck` отдельный реальный AI-прогон в
+HTML дал **77.78%** (2 unclear: `install_run`, `testing`), тогда как JSON-прогон
+— 66.67% (3 unclear, включая `dependencies`). Оба варианта честно показывают,
+что без уточнений проект передавать нельзя. Ключи API в отчёты не попадают.
+
+```bash
+# Next.js: запутанный роутинг, слабое SEO, код без комментариев
+python3 scripts/analyze-repo.py examples/projects/nextjs-nebula-board --mode deterministic
+python3 scripts/analyze-repo.py examples/projects/nextjs-nebula-board \
+    --mode ai --provider deepseek --output examples/reports/nextjs-nebula-board-ai.html
+
+# C++/Dear ImGui: нативный системный монитор
+python3 scripts/analyze-repo.py examples/projects/cpp-imgui-pulsedeck --mode deterministic --output report.html
+python3 scripts/analyze-repo.py examples/projects/cpp-imgui-pulsedeck --mode ai --provider deepseek
+
+# Исходники C++-ядра и тестов собираются и проходят без GUI-зависимостей:
+# g++ -std=c++20 -Iinclude tests/*.cpp src/metrics.cpp src/sampler.cpp \
+#     src/platform/*.cpp src/util/*.cpp -pthread -o pulsedeck_tests && ./pulsedeck_tests
+```
+
 ## Демонстрационные сценарии
 
 | Пример | Команда | Результат (детерминированный режим) |
@@ -527,7 +564,7 @@ Readiness = Σ весов пунктов present / Σ весов всех пун
    `AI-анализ · <провайдер> / <модель>`. Без ключа тот же сценарий полностью
    работает офлайн в детерминированном режиме — AI для демо не обязателен.
 6. **Экспорт для жюри:** выберите формат HTML → «Экспорт отчёта» → готовый
-   самодостаточный файл (пример: `docs/sample-report.html`).
+   самодостаточный файл (примеры — в `examples/reports/`).
 
 Тот же сценарий из терминала — командами из таблицы выше, скриптом
 `./scripts/demo.sh` или `python3 scripts/analyze-repo.py . --mode deterministic`
@@ -541,7 +578,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-- 97 автоматических тестов: Core (35), AI (30), CLI (18), Desktop (4),
+- 98 автоматических тестов: Core (35), AI (30), CLI (19), Desktop (4),
   Platform (10).
 - Тесты **не обращаются** к реальным AI-сервисам: используется локальный mock
   HTTP-сервер (OpenAI-совместимый и Anthropic Messages API), проверяются
@@ -585,7 +622,7 @@ cargo build --release -p handover-cli -p handover-desktop
 
 Статус проверки:
 
-- **Linux (Kali, rustc 1.100.1):** сборка, 97 тестов, fmt, clippy, запуск
+- **Linux (Kali, rustc 1.100.1):** сборка, 98 тестов, fmt, clippy, запуск
   Desktop под Xvfb и ручной сценарий — проверены локально. `./install.sh`
   проверен полностью (release-сборка, установка в `~/.local/bin`, ярлык в
   меню, `handover --version`). Ввод, сохранение и удаление API-ключа в
@@ -643,13 +680,9 @@ cargo build --release -p handover-cli -p handover-desktop
   дизайнера, сохранённые компоненты, адаптация под Rust, что реализовано.
 - [`TECHNICAL_ARCHITECTURE.md`](TECHNICAL_ARCHITECTURE.md) — архитектура
   крейтов, алгоритмы, AI-контракт, режимы, безопасность, тесты, CI.
-- [`docs/slides/index.html`](docs/slides/index.html) — 4 слайда для защиты
-  (открыть в браузере, навигация стрелками ←/→ или пробелом).
-- [`docs/PITCH_5MIN.md`](docs/PITCH_5MIN.md) — сценарий выступления на 5 минут,
-  тайминг и быстрые ответы на вопросы жюри.
-- [`docs/sample-report.html`](docs/sample-report.html) — пример
-  самодостаточного HTML-отчёта (кейс 02, 77.78%).
 - [`tests/README.md`](tests/README.md) — где находятся тесты.
+- `examples/projects/` и `examples/reports/` — крупные демо-проекты
+  (Next.js и C++/Dear ImGui) и готовые отчёты по ним.
 
 ## Лицензия
 

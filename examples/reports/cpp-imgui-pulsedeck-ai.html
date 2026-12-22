@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handover AI — cpp-imgui-pulsedeck</title>
+<style>
+:root { color-scheme: dark; --bg:#080808; --panel:#121212; --surface:#1c1c1c; --text:#eeeeee; --muted:#8f8f8f; --border:#303030; --ok:#7ee787; --bad:#ff7b72; --warn:#e3b341; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.page { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
+.top { border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 24px; }
+.brand { font-size: 12px; letter-spacing: .18em; font-weight: 700; color: var(--muted); }
+h1 { font-size: 34px; margin: 10px 0 6px; font-weight: 650; }
+h2 { font-size: 20px; margin: 28px 0 12px; }
+.meta { color: var(--muted); margin: 0; font-size: 13px; }
+.banner { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--warn); padding: 12px 16px; border-radius: 6px; margin-top: 16px; font-size: 13px; }
+.hero { display: flex; gap: 28px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px; }
+.ring { --p: 0; width: 150px; height: 150px; flex: 0 0 150px; border-radius: 50%; background: conic-gradient(var(--text) calc(var(--p) * 1%), var(--surface) 0); display: grid; place-items: center; }
+.ring-inner { width: 118px; height: 118px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; align-content: center; }
+.ring-inner strong { font-size: 28px; line-height: 1; }
+.ring-inner span { font-size: 10.5px; color: var(--muted); margin-top: 5px; text-transform: uppercase; letter-spacing: .08em; }
+.verdict h2 { margin: 0 0 6px; font-size: 26px; }
+.verdict p { margin: 0 0 6px; }
+.muted { color: var(--muted); font-size: 12.5px; }
+.disclaimer { color: var(--muted); font-size: 12.5px; margin: 12px 2px 0; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.stat b { display: block; font-size: 32px; line-height: 1; margin-bottom: 6px; }
+.stat span { color: var(--muted); font-size: 12.5px; }
+.recs { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: rec; }
+.recs li { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.item { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+.item summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 16px; list-style: none; }
+.item summary::-webkit-details-marker { display: none; }
+.item summary::before { content: "▸"; color: var(--muted); font-size: 11px; }
+.item[open] summary::before { content: "▾"; }
+.item .title { font-weight: 600; margin-right: auto; }
+.badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; white-space: nowrap; background: var(--surface); }
+.badge.ok { color: var(--ok); border-color: rgba(126,231,135,.35); }
+.badge.bad { color: var(--bad); border-color: rgba(255,123,114,.4); }
+.badge.warn { color: var(--warn); border-color: rgba(227,179,65,.4); }
+.badge.crit { background: var(--text); color: var(--bg); border-color: var(--text); }
+.item .body { padding: 4px 18px 16px 32px; border-top: 1px solid var(--border); }
+.item .body p { margin: 10px 0 0; }
+.k { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+.item ul { margin: 4px 0 0; padding-left: 18px; }
+.item li { margin: 2px 0; }
+footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+@media (max-width: 720px) { .hero { flex-direction: column; align-items: flex-start; } .stats { grid-template-columns: repeat(2, 1fr); } .item .body { padding-left: 18px; } }
+@media print { body { background:#fff; color:#111; } .hero, .stat, .item, .recs li { background:#fff; border-color:#ccc; } .ring-inner { background:#fff; } .k, .muted, .meta, .disclaimer, footer { color:#555; } .badge.crit { background:#111; color:#fff; } }
+</style>
+</head>
+<body>
+<main class="page">
+<header class="top">
+<div class="brand">HANDOVER AI · PROJECT HANDOVER REPORT</div>
+<h1>cpp-imgui-pulsedeck</h1>
+<p class="meta">Анализ от 2026-12-22T03:43:26Z · Режим: AI-анализ · deepseek / deepseek-flash</p>
+</header>
+<section class="hero">
+<div class="ring" style="--p:77.78"><div class="ring-inner"><strong>77.78%</strong><span>готовность</span></div></div>
+<div class="verdict"><h2>Нужны уточнения</h2><p>Подтверждено 7 из 9 пунктов. Требуют уточнения: 2. Критических проблем: 0.</p><p class="muted">Формула: 7 из 9 пунктов present; сумма весов — 7 из 9.</p></div>
+</section>
+<p class="disclaimer">Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</p>
+<section class="stats">
+<div class="stat"><b>7</b><span>Присутствует</span></div>
+<div class="stat"><b>0</b><span>Отсутствует</span></div>
+<div class="stat"><b>2</b><span>Требует уточнения</span></div>
+<div class="stat"><b>0</b><span>Критических проблем</span></div>
+</section>
+<h2>Рекомендации по приоритету</h2>
+<ol class="recs">
+<li><span class="badge">Высокий</span> <b>Инструкция установки и запуска</b> — Добавьте пошаговую инструкцию с командами настройки, сборки, запуска тестов и запуска приложения для Linux и Windows.</li>
+<li><span class="badge">Высокий</span> <b>Результаты тестирования</b> — Приложите отчёт о запуске CTest с результатами и, по возможности, оценку покрытия тестами.</li>
+</ol>
+<h2>Проверка требований</h2>
+<details class="item" open>
+<summary><span class="title">Инструкция установки и запуска</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Есть пошаговая инструкция установки, настройки и команды запуска проекта.</p>
+<p><span class="k">Причина</span>Инструкция установки и запуска упомянута, но не содержит пошаговых команд настройки, сборки и запуска; указаны лишь общие действия.</p>
+<p><span class="k">Обнаруженная проблема</span>Нет конкретных команд CMake (configure/build), требований к окружению и порядка запуска бинарника.</p>
+<p><span class="k">Последствия</span>Новая команда не сможет воспроизвести сборку и запуск без дополнительного изучения CMakeLists.txt и экспериментов.</p>
+<p><span class="k">Рекомендация</span>Добавьте пошаговую инструкцию с командами настройки, сборки, запуска тестов и запуска приложения для Linux и Windows.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Проект собирается через CMake. Установите зависимости, перечисленные выше, затем настройте и соберите проект в каталоге `build`. Запуск выполняется из собранного бинарника `PulseDeck`.»</li>
+<li>STATIC_CODE_AUDIT.md: «Для передачи проекта необходимо зафиксировать параметры зависимостей, порядок сборки и сведения о проверках.»</li>
+</ul><p class="muted">ID: install_run · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item" open>
+<summary><span class="title">Результаты тестирования</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Описаны проведённые проверки: какие тесты запускались, их результаты и покрытие.</p>
+<p><span class="k">Причина</span>Указано, что тесты есть и запускаются через CTest, но результаты прогона и покрытие не приведены; в README и аудите прямо сказано, что сведения о прогоне отсутствуют.</p>
+<p><span class="k">Обнаруженная проблема</span>Нет отчёта о запуске тестов, результатах и покрытии.</p>
+<p><span class="k">Последствия</span>Новая команда не знает, проходит ли текущая сборка тесты и какие области кода не покрыты.</p>
+<p><span class="k">Рекомендация</span>Приложите отчёт о запуске CTest с результатами и, по возможности, оценку покрытия тестами.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Тесты находятся в каталоге `tests` и собираются в цель `pulsedeck_tests`. Для запуска используется CTest. Сведения о прогоне в документации не приведены.»</li>
+<li>STATIC_CODE_AUDIT.md: «Сведения о прогоне и итогах проверок в репозитории не приложены.»</li>
+</ul><p class="muted">ID: testing · Категория: Качество · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Цель проекта</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Описано, какую проблему решает проект, для кого он предназначен и какую ценность даёт.</p>
+<p><span class="k">Причина</span>В README.md явно описано, какую проблему решает проект, для кого он предназначен и какую ценность даёт: нативный монитор ресурсов для Linux и Windows без браузера.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «PulseDeck — нативное приложение для мониторинга ресурсов компьютера: показывает загрузку процессора, памяти, дисков и сети, а также список процессов.»</li>
+<li>README.md: «Инструмент предназначен для пользователей Linux и Windows, которым нужен лёгкий системный монитор без браузера.»</li>
+</ul><p class="muted">ID: project_goal · Категория: Контекст · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Текущий статус</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Указано текущее состояние проекта: что уже реализовано, что работает и на какой стадии находится проект.</p>
+<p><span class="k">Причина</span>В README.md указан статус «прототип», перечислено, что уже реализовано, и отмечено, что сборка под Windows не проверена.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Статус: прототип. Реализованы панели CPU, памяти, дисков, сети и процессов; работает тёмная тема и выбор интервала обновления.»</li>
+<li>README.md: «Сборка под Windows пока не проверена.»</li>
+</ul><p class="muted">ID: current_status · Категория: Контекст · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Исходный код</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Указано, где находится исходный код (репозиторий или структура файлов) и из каких модулей и компонентов состоит проект.</p>
+<p><span class="k">Причина</span>README.md описывает структуру каталогов и назначение модулей, а CMakeLists.txt и STATIC_CODE_AUDIT.md подтверждают состав исходников и целей сборки.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Исходный код расположен в каталоге `src/`, заголовочные файлы — в `include/pulsedeck/`, тесты — в `tests/`, сборочные скрипты — в `scripts/`.»</li>
+<li>CMakeLists.txt: перечислены цели pulsedeck_core, PulseDeck, pulsedeck_tests и исходные файлы src/panels, src/platform, src/ui, src/util.</li>
+<li>STATIC_CODE_AUDIT.md: «Исходный код проекта: 39 файлов, 3446 строк; структура проекта включает каталоги/файлы: include, src, tests.»</li>
+</ul><p class="muted">ID: source_code · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Зависимости</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Перечислены зависимости проекта (языки, библиотеки, сервисы) с версиями или способом установки.</p>
+<p><span class="k">Причина</span>Зависимости перечислены в README.md и CMakeLists.txt: CMake, C++20, GLFW, Dear ImGui, OpenGL, Threads; способ получения GLFW и ImGui указан через FetchContent.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Зафиксируйте конкретные версии или коммиты GLFW и ImGui в FetchContent и укажите минимальные версии CMake и компилятора в README.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Зависимости: CMake, компилятор с поддержкой C++20, GLFW, Dear ImGui (ветка docking), OpenGL.»</li>
+<li>CMakeLists.txt: «GIT_TAG master» для glfw и «GIT_TAG docking» для imgui.</li>
+<li>STATIC_CODE_AUDIT.md: «явные диапазоны версий в CMakeLists.txt не заданы.»</li>
+</ul><p class="muted">ID: dependencies · Категория: Код и запуск · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Известные ошибки</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Перечислены известные ошибки, ограничения и обходные пути.</p>
+<p><span class="k">Причина</span>В README.md перечислены известные ограничения и обходные пути, а в docs/architecture.md и docs/platform-notes.md добавлены ограничения прототипа и платформенные особенности.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «На Linux панель сети не работает при отсутствии файла `/proc/net/dev`...»</li>
+<li>README.md: «При числе процессов больше двух тысяч интерфейс падает при обновлении таблицы.»</li>
+<li>docs/architecture.md: «История метрик хранится только в памяти и теряется при выходе.»</li>
+</ul><p class="muted">ID: known_issues · Категория: Качество · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Незавершённые задачи</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Перечислены незавершённые задачи и то, что осталось сделать.</p>
+<p><span class="k">Причина</span>В README.md приведён конкретный список незавершённых задач.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Добавить сбор датчиков температуры и вентиляторов на Linux.»</li>
+<li>README.md: «Исправить утечку памяти при закрытии окна с открытой модальной панелью.»</li>
+<li>README.md: «Реализовать сохранение истории метрик в SQLite.»</li>
+</ul><p class="muted">ID: unfinished_tasks · Категория: Планы · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Дальнейшие шаги</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Описаны дальнейшие шаги развития проекта.</p>
+<p><span class="k">Причина</span>В README.md описан раздел «Дальнейшие шаги» с конкретными направлениями развития.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Поддерживайте сведения в актуальном состоянии.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: «Добавить экспорт графиков в CSV и PNG.»</li>
+<li>README.md: «Внедрить систему плагинов для пользовательских виджетов.»</li>
+<li>README.md: «Подготовить релиз для Linux и Windows с подписанными установщиками.»</li>
+</ul><p class="muted">ID: next_steps · Категория: Планы · Обязателен: да · Источник: AI-анализ (выбранный провайдер)</p>
+</div>
+</details>
+<footer>Handover AI · схема отчёта 1.0 · Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</footer>
+</main>
+</body>
+</html>
+

@@ -92,13 +92,13 @@ pub enum ModeArg {
     #[value(alias = "offline", alias = "no-ai")]
     Deterministic,
     /// AI-провайдер; при недоступности — детерминированный резервный режим
-    #[value(alias = "deepseek")]
     Ai,
 }
 
 /// AI-провайдер в CLI (`--provider`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum ProviderArg {
+    #[value(name = "deepseek", alias = "deep-seek")]
     DeepSeek,
     #[value(name = "openai", alias = "open-ai", alias = "chatgpt")]
     OpenAi,

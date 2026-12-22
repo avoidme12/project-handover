@@ -149,7 +149,7 @@ pub fn help(app: &mut App, ui: &mut Ui) {
 
     ui.label(
         RichText::new(
-            "Подробная документация: README.md, DESIGN_INTEGRATION.md, TECHNICAL_ARCHITECTURE.md, docs/slides/index.html и docs/PITCH_5MIN.md в репозитории проекта.",
+            "Подробная документация: README.md, DESIGN_INTEGRATION.md и TECHNICAL_ARCHITECTURE.md в репозитории проекта; демо-проекты и примеры отчётов — в examples/.",
         )
         .color(MUTED)
         .size(12.0),

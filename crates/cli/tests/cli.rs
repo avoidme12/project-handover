@@ -218,6 +218,38 @@ fn version_and_help_are_available() {
 }
 
 #[test]
+fn provider_flag_accepts_documented_ids() {
+    let dir = temp_dir("provider-ids");
+    let input = example_path(ExampleKind::Full);
+    for provider in [
+        "deepseek",
+        "openai",
+        "anthropic",
+        "gemini",
+        "openrouter",
+        "groq",
+        "mistral",
+        "xai",
+    ] {
+        let output = run(&[
+            "analyze",
+            "--input",
+            &input.to_string_lossy(),
+            "--mode",
+            "deterministic",
+            "--provider",
+            provider,
+            "--format",
+            "json",
+        ]);
+        assert_success(&output);
+        let report: AnalysisReport = serde_json::from_str(&stdout(&output)).expect("JSON");
+        assert_eq!(report.mode, AnalysisMode::Deterministic);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn explain_command_prints_algorithm_description() {
     let output = run(&["explain"]);
     assert_success(&output);

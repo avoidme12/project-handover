@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handover AI — cpp-imgui-pulsedeck</title>
+<style>
+:root { color-scheme: dark; --bg:#080808; --panel:#121212; --surface:#1c1c1c; --text:#eeeeee; --muted:#8f8f8f; --border:#303030; --ok:#7ee787; --bad:#ff7b72; --warn:#e3b341; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.page { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
+.top { border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 24px; }
+.brand { font-size: 12px; letter-spacing: .18em; font-weight: 700; color: var(--muted); }
+h1 { font-size: 34px; margin: 10px 0 6px; font-weight: 650; }
+h2 { font-size: 20px; margin: 28px 0 12px; }
+.meta { color: var(--muted); margin: 0; font-size: 13px; }
+.banner { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--warn); padding: 12px 16px; border-radius: 6px; margin-top: 16px; font-size: 13px; }
+.hero { display: flex; gap: 28px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px; }
+.ring { --p: 0; width: 150px; height: 150px; flex: 0 0 150px; border-radius: 50%; background: conic-gradient(var(--text) calc(var(--p) * 1%), var(--surface) 0); display: grid; place-items: center; }
+.ring-inner { width: 118px; height: 118px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; align-content: center; }
+.ring-inner strong { font-size: 28px; line-height: 1; }
+.ring-inner span { font-size: 10.5px; color: var(--muted); margin-top: 5px; text-transform: uppercase; letter-spacing: .08em; }
+.verdict h2 { margin: 0 0 6px; font-size: 26px; }
+.verdict p { margin: 0 0 6px; }
+.muted { color: var(--muted); font-size: 12.5px; }
+.disclaimer { color: var(--muted); font-size: 12.5px; margin: 12px 2px 0; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.stat b { display: block; font-size: 32px; line-height: 1; margin-bottom: 6px; }
+.stat span { color: var(--muted); font-size: 12.5px; }
+.recs { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: rec; }
+.recs li { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.item { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+.item summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 16px; list-style: none; }
+.item summary::-webkit-details-marker { display: none; }
+.item summary::before { content: "▸"; color: var(--muted); font-size: 11px; }
+.item[open] summary::before { content: "▾"; }
+.item .title { font-weight: 600; margin-right: auto; }
+.badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; white-space: nowrap; background: var(--surface); }
+.badge.ok { color: var(--ok); border-color: rgba(126,231,135,.35); }
+.badge.bad { color: var(--bad); border-color: rgba(255,123,114,.4); }
+.badge.warn { color: var(--warn); border-color: rgba(227,179,65,.4); }
+.badge.crit { background: var(--text); color: var(--bg); border-color: var(--text); }
+.item .body { padding: 4px 18px 16px 32px; border-top: 1px solid var(--border); }
+.item .body p { margin: 10px 0 0; }
+.k { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+.item ul { margin: 4px 0 0; padding-left: 18px; }
+.item li { margin: 2px 0; }
+footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+@media (max-width: 720px) { .hero { flex-direction: column; align-items: flex-start; } .stats { grid-template-columns: repeat(2, 1fr); } .item .body { padding-left: 18px; } }
+@media print { body { background:#fff; color:#111; } .hero, .stat, .item, .recs li { background:#fff; border-color:#ccc; } .ring-inner { background:#fff; } .k, .muted, .meta, .disclaimer, footer { color:#555; } .badge.crit { background:#111; color:#fff; } }
+</style>
+</head>
+<body>
+<main class="page">
+<header class="top">
+<div class="brand">HANDOVER AI · PROJECT HANDOVER REPORT</div>
+<h1>cpp-imgui-pulsedeck</h1>
+<p class="meta">Анализ от 2026-12-22T03:43:10Z · Режим: Детерминированный режим (без AI)</p>
+</header>
+<section class="hero">
+<div class="ring" style="--p:66.67"><div class="ring-inner"><strong>66.67%</strong><span>готовность</span></div></div>
+<div class="verdict"><h2>Нужны уточнения</h2><p>Подтверждено 6 из 9 пунктов. Требуют уточнения: 3. Критических проблем: 2.</p><p class="muted">Формула: 6 из 9 пунктов present; сумма весов — 6 из 9.</p></div>
+</section>
+<p class="disclaimer">Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</p>
+<section class="stats">
+<div class="stat"><b>6</b><span>Присутствует</span></div>
+<div class="stat"><b>0</b><span>Отсутствует</span></div>
+<div class="stat"><b>3</b><span>Требует уточнения</span></div>
+<div class="stat"><b>2</b><span>Критических проблем</span></div>
+</section>
+<h2>Рекомендации по приоритету</h2>
+<ol class="recs">
+<li><span class="badge crit">Критический</span> <b>Зависимости</b> — Перечислите языки, библиотеки, сервисы и их версии; приложите манифест зависимостей или команды установки.</li>
+<li><span class="badge crit">Критический</span> <b>Инструкция установки и запуска</b> — Добавьте пошаговую инструкцию: подготовка окружения, установка зависимостей, настройка и точные команды запуска.</li>
+<li><span class="badge">Высокий</span> <b>Результаты тестирования</b> — Укажите, как запускать тесты, и приложите результаты последнего прогона: количество тестов, статус и покрытие.</li>
+</ol>
+<h2>Проверка требований</h2>
+<details class="item" open>
+<summary><span class="title">Зависимости</span><span class="badge warn">? Требует уточнения</span><span class="badge crit">Критический</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Перечислены зависимости проекта (языки, библиотеки, сервисы) с версиями или способом установки.</p>
+<p><span class="k">Причина</span>Сведения неполные: подтверждено — перечень зависимостей; не хватает — версии или способ установки.</p>
+<p><span class="k">Обнаруженная проблема</span>По пункту «Зависимости» отсутствуют обязательные сведения: версии или способ установки.</p>
+<p><span class="k">Последствия</span>Без списка зависимостей и версий проект не удастся воспроизводимо собрать на чистом окружении.</p>
+<p><span class="k">Рекомендация</span>Перечислите языки, библиотеки, сервисы и их версии; приложите манифест зависимостей или команды установки.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>STATIC_CODE_AUDIT.md: - Внешние зависимости по коду: GLFW, Dear ImGui, OpenGL (графический бэкенд); явные диапазоны версий в CMakeLists.txt не заданы.</li>
+<li>README.md: раздел «Зависимости»</li>
+</ul><p class="muted">ID: dependencies · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item" open>
+<summary><span class="title">Инструкция установки и запуска</span><span class="badge warn">? Требует уточнения</span><span class="badge crit">Критический</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Есть пошаговая инструкция установки, настройки и команды запуска проекта.</p>
+<p><span class="k">Причина</span>Сведения неполные: подтверждено — раздел об установке или запуске; не хватает — команды установки и запуска.</p>
+<p><span class="k">Обнаруженная проблема</span>По пункту «Инструкция установки и запуска» отсутствуют обязательные сведения: команды установки и запуска.</p>
+<p><span class="k">Последствия</span>Новая команда не сможет локально собрать и запустить проект, что затянет ввод в работу и замедлит исправление ошибок.</p>
+<p><span class="k">Рекомендация</span>Добавьте пошаговую инструкцию: подготовка окружения, установка зависимостей, настройка и точные команды запуска.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: Проект собирается через CMake. Установите зависимости, перечисленные выше, затем настройте и соберите проект в каталоге `build`. Запуск выполняется из собранного бинарника `PulseDe…</li>
+</ul><p class="muted">ID: install_run · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item" open>
+<summary><span class="title">Результаты тестирования</span><span class="badge warn">? Требует уточнения</span><span class="badge">Высокий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Описаны проведённые проверки: какие тесты запускались, их результаты и покрытие.</p>
+<p><span class="k">Причина</span>Сведения неполные: подтверждено — упоминание тестов или проверок; не хватает — результаты, статус или покрытие.</p>
+<p><span class="k">Обнаруженная проблема</span>По пункту «Результаты тестирования» отсутствуют обязательные сведения: результаты, статус или покрытие.</p>
+<p><span class="k">Последствия</span>Без результатов тестирования нельзя оценить надёжность текущей версии и понять, какие сценарии уже проверены.</p>
+<p><span class="k">Рекомендация</span>Укажите, как запускать тесты, и приложите результаты последнего прогона: количество тестов, статус и покрытие.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: Тесты находятся в каталоге `tests` и собираются в цель `pulsedeck_tests`. Для запуска используется CTest. Сведения о прогоне в документации не приведены.</li>
+<li>STATIC_CODE_AUDIT.md: - В репозитории найдены файлы автотестов: tests/test_format.cpp, tests/test_metrics.cpp, tests/test_ring_buffer.cpp, tests/test_sampler.cpp.</li>
+</ul><p class="muted">ID: testing · Категория: Качество · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Цель проекта</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Описано, какую проблему решает проект, для кого он предназначен и какую ценность даёт.</p>
+<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: назначение проекта; польза и пользователи.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: PulseDeck — нативное приложение для мониторинга ресурсов компьютера: показывает загрузку процессора, памяти, дисков и сети, а также список процессов. Инструмент предназначен для по…</li>
+</ul><p class="muted">ID: project_goal · Категория: Контекст · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Текущий статус</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Указано текущее состояние проекта: что уже реализовано, что работает и на какой стадии находится проект.</p>
+<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: описание стадии или статуса; что реализовано и что осталось.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: Статус: прототип. Реализованы панели CPU, памяти, дисков, сети и процессов; работает тёмная тема и выбор интервала обновления. Сборка под Windows пока не проверена.</li>
+</ul><p class="muted">ID: current_status · Категория: Контекст · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Исходный код</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Указано, где находится исходный код (репозиторий или структура файлов) и из каких модулей и компонентов состоит проект.</p>
+<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: ссылка на репозиторий или исходники; структура кода и модули.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: Исходный код расположен в каталоге `src/`, заголовочные файлы — в `include/pulsedeck/`, тесты — в `tests/`, сборочные скрипты — в `scripts/`.</li>
+<li>README.md: - `src/main.cpp` — точка входа приложения и создание окна GLFW.</li>
+<li>README.md: - `src/app.cpp` — цикл отрисовки, переключение панелей и горячие клавиши.</li>
+</ul><p class="muted">ID: source_code · Категория: Код и запуск · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Известные ошибки</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Перечислены известные ошибки, ограничения и обходные пути.</p>
+<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: упоминание известных ошибок или ограничений; конкретные проблемы или обходные пути.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: - На Linux панель сети не работает при отсутствии файла `/proc/net/dev` (например, в некоторых контейнерах).</li>
+<li>README.md: - На Windows не работает считывание температуры без прав администратора.</li>
+<li>README.md: - При числе процессов больше двух тысяч интерфейс падает при обновлении таблицы.</li>
+</ul><p class="muted">ID: known_issues · Категория: Качество · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Незавершённые задачи</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Перечислены незавершённые задачи и то, что осталось сделать.</p>
+<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: упоминание незавершённых задач; конкретный перечень оставшихся работ.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: - Добавить сбор датчиков температуры и вентиляторов на Linux.</li>
+<li>README.md: - Исправить утечку памяти при закрытии окна с открытой модальной панелью.</li>
+<li>README.md: - Реализовать сохранение истории метрик в SQLite.</li>
+</ul><p class="muted">ID: unfinished_tasks · Категория: Планы · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<details class="item">
+<summary><span class="title">Дальнейшие шаги</span><span class="badge ok">✔ Присутствует</span><span class="badge">Низкий</span></summary>
+<div class="body">
+<p><span class="k">Требование</span>Описаны дальнейшие шаги развития проекта.</p>
+<p><span class="k">Причина</span>В содержимом материалов найдены все обязательные признаки: упоминание планов и дальнейшего развития; конкретные шаги развития.</p>
+<p><span class="k">Обнаруженная проблема</span>не обнаружена</p><p><span class="k">Последствия</span>рисков не обнаружено</p>
+<p><span class="k">Рекомендация</span>Рисков не обнаружено. Поддерживайте сведения в актуальном состоянии при изменениях проекта.</p>
+<p><span class="k">Подтверждение</span></p><ul><li>README.md: - Добавить экспорт графиков в CSV и PNG.</li>
+<li>README.md: - Внедрить систему плагинов для пользовательских виджетов.</li>
+<li>README.md: - Улучшить профилирование сэмплера и снизить нагрузку на CPU.</li>
+</ul><p class="muted">ID: next_steps · Категория: Планы · Обязателен: да · Источник: детерминированная проверка</p>
+</div>
+</details>
+<footer>Handover AI · схема отчёта 1.0 · Оценка отражает комплектность переданных материалов и не гарантирует качество проекта.</footer>
+</main>
+</body>
+</html>
+
